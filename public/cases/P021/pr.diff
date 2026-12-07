@@ -1,0 +1,889 @@
+feat: construct the type-B spin carrier (#5523)
+
+* feat: construct the type-B spin carrier
+
+Add the standard split odd polarization and use its integral full spin lattice to construct the type-B Kostant toral carrier with pinned simple-root conjugation laws.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* docs: credit type-B formal templates
+
+Identify the type-D carrier and split-even polarization modules that served as formal templates.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: complete the split polarization API
+
+Expose the second isotropic summand, organize the split modules under their shared topic directory, and retain attribution as mathematical cross-references.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: expose type-B carrier point equations
+
+Add the specialized membership and coercion lemmas for matrix-valued carrier points, root subgroups, and the weight torus.\n\nCo-Authored-By: Codex <noreply@github.com>
+
+* docs: remove roadmap metadata from split polarization
+
+Keep the module docstring focused on timeless mathematical content while retaining its references and API overview.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+---------
+
+Co-authored-by: eohjelle <5245356+eohjelle@users.noreply.github.com>
+Co-authored-by: Codex <noreply@github.com>
+
+diff --git a/TauCeti/Algebra/Lie/Orthogonal/TypeB/SpinCarrier/Basic.lean b/TauCeti/Algebra/Lie/Orthogonal/TypeB/SpinCarrier/Basic.lean
+new file mode 100644
+index 0000000000..44301f6ef2
+--- /dev/null
++++ b/TauCeti/Algebra/Lie/Orthogonal/TypeB/SpinCarrier/Basic.lean
+@@ -0,0 +1,506 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import TauCeti.Algebra.Lie.Orthogonal.TypeB.GeneratorRelations
++public import TauCeti.RepresentationTheory.Spin.Polarization.Split.Odd
++public import TauCeti.RepresentationTheory.Spin.Polarization.TypeB.KostantLattice
++public import TauCeti.LinearAlgebra.RootSystem.SimplyConnectedRootDatum.B.SpinWeight
++public import TauCeti.LinearAlgebra.RootSystem.SimplyConnectedRootDatum.KostantForm
++public import
++  TauCeti.Algebra.Lie.UniversalEnveloping.Kostant.RootSubgroup.Scheme.ToralClosure.Points
++import TauCeti.Algebra.Lie.UniversalEnveloping.Kostant.RootSubgroup.Scheme.ToralClosure.Relations
++import TauCeti.Algebra.Lie.UniversalEnveloping.Kostant.RootSubgroup.Scheme.ToralClosure.Rigidity
++import TauCeti.Algebra.Lie.UniversalEnveloping.Kostant.RootSubgroup.Scheme.ToralClosure.Torus
++
++/-!
++# The full-weight type-B spin carrier
++
++This file specializes the type-`Bₙ₊₁` spin representation to the canonical split quadratic
++space `(M* × M) × ℚ`, where `M = Fin (n + 1) → ℚ`. Its exterior coordinate lattice has a
++basis indexed by `Finset (Fin (n + 1))`; the simple-root Kostant form preserves this lattice,
++and the resulting spin weights span the full simply connected character lattice.
++
++These data define an explicit affine group scheme over `ℤ`: the smallest closed subgroup of
++`GL_(2^(n+1))` containing the represented numbered root subgroups and the spin weight torus.
++The same data provide its matrix-valued points and the conjugation equation expressing the
++Cartan action on each numbered root subgroup.
++
++No smoothness, reductivity, Borel subgroup, or comparison with an all-root Kostant form is
++asserted. In particular, constructing and comparing the remaining nonsimple type-`B` root
++subgroups is separate from this carrier construction.
++
++## Main declarations
++
++* `TauCeti.TypeBSpinCarrier.groupScheme`: the full-weight type-`B` spin carrier over `ℤ`.
++* `TauCeti.TypeBSpinCarrier.rootSubgroup`: its numbered simple-root subgroup morphisms.
++* `TauCeti.TypeBSpinCarrier.weightTorus`: its closed split weight torus.
++* `TauCeti.TypeBSpinCarrier.points`: its matrix-valued points over a commutative ring.
++* `TauCeti.TypeBSpinCarrier.weightTorusPoints_conj_rootSubgroupPoints`: the torus conjugation
++  equation on matrix-valued points.
++
++## References
++
++* C. Chevalley, *The Algebraic Theory of Spinors*, Chapter II.
++* J. E. Humphreys, *Introduction to Lie Algebras and Representation Theory*, §§25--27.
++* N. Bourbaki, *Groupes et algèbres de Lie*, Chapters 4--6, Plate II.
++* `TauCeti.Algebra.Lie.Orthogonal.TypeD.SpinCarrier.Basic`, for the corresponding type-`D`
++  carrier. The type-`B` carrier instead uses the split odd representation, type-`B` lattice,
++  and type-`B` root data.
++-/
++
++public section
++
++open scoped Matrix
++
++universe v
++
++namespace TauCeti.TypeBSpinCarrier
++
++open AlgebraicGeometry CategoryTheory
++open TauCeti.UniversalEnvelopingAlgebra
++open scoped CategoryTheory.MonObj TensorProduct
++
++attribute [local instance] TauCeti.moduleNNRat
++attribute [local instance 100] LieRing.ofAssociativeRing
++attribute [local instance high] Algebra.toModule
++
++variable (n : ℕ)
++
++/-! ## The split spin representation and its lattice -/
++
++/-- The canonical split polarization used by the type-`Bₙ₊₁` spin carrier. -/
++noncomputable abbrev polarization := TauCeti.splitOddPolarization ℚ (n + 1)
++
++/-- The coordinate basis of the first isotropic summand. -/
++noncomputable abbrev polarizationBasis := TauCeti.splitOddBasis ℚ (n + 1)
++
++/-- The distinguished norm-one vector in the orthogonal remainder. -/
++noncomputable abbrev remainderOne := TauCeti.splitOddRemainderOne ℚ (n + 1)
++
++/-- The rational spin representation of the numbered type-`Bₙ₊₁` generators. -/
++noncomputable abbrev rep :=
++  (polarization n).typeBSpinRep (polarizationBasis n) (remainderOne n)
++    (TauCeti.splitOddForm_remainderOne ℚ (n + 1))
++
++/-- The integral exterior coordinate lattice in the split spin module. -/
++noncomputable abbrev lattice :=
++  TauCeti.ExteriorAlgebra.integralLattice (polarizationBasis n)
++
++/-- The dimension of the spin module, expressed as the cardinality of its exterior basis. -/
++abbrev dimension := Fintype.card (Finset (Fin (n + 1)))
++
++/-- The exterior coordinate basis, reindexed by a finite ordinal for the general-linear carrier. -/
++noncomputable def latticeBasis :
++    Module.Basis (Fin (dimension n)) ℤ (lattice n).toAddSubgroup :=
++  (TauCeti.ExteriorAlgebra.integralLatticeBasis (polarizationBasis n)).reindex
++    (Fintype.equivFin (Finset (Fin (n + 1))))
++
++/-- The sign set represented by a finite-ordinal spin-basis index. -/
++noncomputable abbrev signSet (i : Fin (dimension n)) : Finset (Fin (n + 1)) :=
++  (Fintype.equivFin (Finset (Fin (n + 1)))).symm i
++
++/-- The simply connected type-`Bₙ₊₁` weight of a spin-basis vector. -/
++noncomputable abbrev basisWeight (i : Fin (dimension n)) : Fin (n + 1) → ℤ :=
++  TauCeti.DynkinType.typeBSpinWeight (signSet n i)
++
++/-- A reindexed lattice-basis vector is the exterior basis vector of its sign set. -/
++@[simp]
++theorem coe_latticeBasis (i : Fin (dimension n)) :
++    ((latticeBasis n i : (lattice n).toAddSubgroup) :
++        ExteriorAlgebra ℚ (polarization n).W) =
++      (polarizationBasis n).ExteriorAlgebra (signSet n i) := by
++  rw [latticeBasis, Module.Basis.reindex_apply, signSet]
++  exact TauCeti.ExteriorAlgebra.coe_integralLatticeBasis _ _
++
++/-- Every represented numbered root generator is nilpotent. -/
++theorem isNilpotent_rep_rootGenerator (k : Fin (n + 1) ⊕ Fin (n + 1)) :
++    IsNilpotent (rep n
++      (_root_.UniversalEnvelopingAlgebra.ι ℚ
++        (TauCeti.typeBSimpleRootGeneratorFamily k))) :=
++  ⟨2, (polarization n).typeBSpinRep_simpleRootGenerator_sq
++    (polarizationBasis n) (remainderOne n)
++    (TauCeti.splitOddForm_remainderOne ℚ (n + 1)) k⟩
++
++/-- The simple-generator type-`B` Kostant form preserves the exterior coordinate lattice. -/
++theorem rep_kostantForm_mem_lattice
++    (u : _root_.UniversalEnvelopingAlgebra ℚ
++      (LieAlgebra.Orthogonal.typeB (Fin (n + 1)) ℚ))
++    (hu : u ∈ kostantForm (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++      (TauCeti.typeBSimpleCorootGenerator (K := ℚ)))
++    (v : ExteriorAlgebra ℚ (polarization n).W) (hv : v ∈ lattice n) :
++    rep n u v ∈ lattice n :=
++  (polarization n).typeBSpinRep_kostantForm_apply_mem_integralLattice
++    (polarizationBasis n) (remainderOne n)
++    (TauCeti.splitOddForm_remainderOne ℚ (n + 1)) hu hv
++
++/-- The representation-theoretic coroot weight is the simply connected type-`B` spin weight. -/
++theorem typeBSpinCorootWeight_eq_typeBSpinWeight (s : Finset (Fin (n + 1))) :
++    SpinPolarizationData.typeBSpinCorootWeight s =
++      TauCeti.DynkinType.typeBSpinWeight s := by
++  funext i
++  refine Fin.lastCases ?_ (fun j ↦ ?_) i
++  · rw [SpinPolarizationData.typeBSpinCorootWeight_last,
++      TauCeti.DynkinType.typeBSpinWeight_apply]
++    by_cases h : Fin.last n ∈ s <;> simp [h]
++  · rw [SpinPolarizationData.typeBSpinCorootWeight_castSucc,
++      TauCeti.DynkinType.typeBSpinWeight_apply]
++    simp
++
++/-- Every exterior basis vector has its named integral type-`B` spin weight. -/
++theorem isCartanWeightVector_latticeBasis (i : Fin (dimension n)) :
++    IsCartanWeightVector (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n)
++      (basisWeight n i)
++      ((latticeBasis n i : (lattice n).toAddSubgroup) :
++        ExteriorAlgebra ℚ (polarization n).W) := by
++  rw [isCartanWeightVector_iff]
++  intro j
++  rw [coe_latticeBasis, _root_.UniversalEnvelopingAlgebra.ι_apply,
++    SpinPolarizationData.typeBSpinRep_ι,
++    SpinPolarizationData.spinAction_typeBQuadraticEquiv_typeBSimpleCorootGenerator_basis]
++  rw [typeBSpinCorootWeight_eq_typeBSpinWeight]
++
++/-- The full spin weights span the simply connected type-`B` character lattice. -/
++theorem span_range_basisWeight_eq_top :
++    Submodule.span ℤ (Set.range (basisWeight n)) = ⊤ := by
++  have hrange :
++      Set.range (fun i : Fin (dimension n) ↦
++        TauCeti.DynkinType.typeBSpinWeight (signSet n i)) =
++        Set.range (TauCeti.DynkinType.typeBSpinWeight (n := n + 1)) := by
++    ext w
++    constructor
++    · rintro ⟨i, rfl⟩
++      exact ⟨signSet n i, rfl⟩
++    · rintro ⟨s, rfl⟩
++      exact ⟨Fintype.equivFin (Finset (Fin (n + 1))) s, by simp [signSet]⟩
++  rw [hrange, TauCeti.DynkinType.span_range_typeBSpinWeight_eq_top]
++
++/-! ## The closed carrier and its pinned generators -/
++
++/-- The Hopf ideal cutting out the full-weight type-`Bₙ₊₁` spin carrier. -/
++noncomputable def definingIdeal :
++    HopfIdeal ℤ (TauCeti.GeneralLinear.coordinateHopfAlgebra ℤ (dimension n)) :=
++  kostantToralDefiningIdeal
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n)
++
++/-- The full-weight type-`Bₙ₊₁` spin carrier over `ℤ`. -/
++noncomputable def groupScheme : Grp (Over (Spec (CommRingCat.of ℤ))) :=
++  kostantToralGroupScheme
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n)
++
++/-- The quotient-spectrum presentation of the type-`Bₙ₊₁` spin carrier. -/
++theorem groupScheme_def :
++    groupScheme n = CommHopfAlgCat.quotientSpec
++      (TauCeti.GeneralLinear.coordinateHopfAlgebra ℤ (dimension n)) (definingIdeal n) := by
++  rw [groupScheme, definingIdeal]
++
++/-- The canonical inclusion of the type-`Bₙ₊₁` spin carrier into its general-linear carrier. -/
++noncomputable def carrierι :
++    groupScheme n ⟶ TauCeti.GeneralLinear.groupScheme ℤ (dimension n) :=
++  kostantToralGroupSchemeι
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n)
++
++/-- The spin carrier is a closed subgroup scheme of its ambient general linear group. -/
++instance isClosedImmersion_carrierι : IsClosedImmersion (carrierι n).hom.hom.left :=
++  isClosedImmersion_kostantToralGroupSchemeι _ _ _ _ _ _ _ _
++
++/-- A positive or negative numbered simple-root subgroup of the spin carrier. -/
++noncomputable def rootSubgroup (k : Fin (n + 1) ⊕ Fin (n + 1)) :
++    AdditiveGroup.groupScheme ℤ ⟶ groupScheme n :=
++  kostantRootSubgroupToToral
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n) k
++
++/-- Including a root subgroup into the ambient general linear group gives its exponential. -/
++@[simp]
++theorem rootSubgroup_comp_carrierι (k : Fin (n + 1) ⊕ Fin (n + 1)) :
++    rootSubgroup n k ≫ carrierι n =
++      kostantRootSubgroup
++        (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++        (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++        (rep_kostantForm_mem_lattice n) k (isNilpotent_rep_rootGenerator n k)
++        (latticeBasis n) :=
++  kostantRootSubgroupToToral_comp_ι _ _ _ _ _ _ _ _ k
++
++/-- The represented split weight torus in the type-`Bₙ₊₁` spin carrier. -/
++noncomputable def weightTorus :
++    SplitTorus.groupScheme ℤ (Fin (n + 1)) ⟶ groupScheme n :=
++  kostantWeightTorusToToral
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n)
++
++/-- Including the weight torus recovers the diagonal torus of spin weights. -/
++@[simp]
++theorem weightTorus_comp_carrierι :
++    weightTorus n ≫ carrierι n =
++      TauCeti.GeneralLinear.weightTorus (R := ℤ) (basisWeight n) :=
++  kostantWeightTorusToToral_comp_ι _ _ _ _ _ _ _ _
++
++/-- The full spin weights make the represented torus a closed subgroup scheme. -/
++instance isClosedImmersion_weightTorus :
++    IsClosedImmersion (weightTorus n).hom.hom.left :=
++  isClosedImmersion_kostantWeightTorusToToral _ _ _ _ _ _ _ _
++    (span_range_basisWeight_eq_top n)
++
++/-- Morphisms out of the carrier agree on its root subgroups and weight torus. -/
++@[ext]
++theorem groupScheme_hom_ext {Y : _root_.CommHopfAlgCat.{0} ℤ}
++    (f g : groupScheme n ⟶
++      (AlgebraicGeometry.hopfSpec (CommRingCat.of ℤ)).obj (Opposite.op Y))
++    (hroot : ∀ k, rootSubgroup n k ≫ f = rootSubgroup n k ≫ g)
++    (htorus : weightTorus n ≫ f = weightTorus n ≫ g) : f = g := by
++  exact kostantToralGroupScheme_hom_ext _ _ _ _ _ _ _ _ f g hroot htorus
++
++/-! ## Matrix-valued points -/
++
++/-- The matrix-valued points of the type-`Bₙ₊₁` spin carrier. -/
++noncomputable def points (A : Type v) [CommRing A] :
++    Subgroup (_root_.Matrix.GeneralLinearGroup (Fin (dimension n)) A) :=
++  kostantToralPointsSubgroup
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n) A
++
++/-- The carrier points are exactly the matrices cut out by the defining Hopf ideal. -/
++theorem points_def (A : Type v) [CommRing A] :
++    points n A =
++      TauCeti.GeneralLinear.hopfIdealPointsSubgroup (dimension n) (definingIdeal n) A := by
++  rw [points, definingIdeal]
++  exact kostantToralPointsSubgroup_def _ _ _ _ _ _ _ _ A
++
++/-- A matrix is a carrier point exactly when its associated convolution point kills the
++defining Hopf ideal. -/
++@[simp]
++theorem mem_points_iff (A : Type v) [CommRing A]
++    (g : _root_.Matrix.GeneralLinearGroup (Fin (dimension n)) A) :
++    g ∈ points n A ↔
++      ∀ x ∈ definingIdeal n,
++        ((TauCeti.GeneralLinear.pointsMulEquiv (R := ℤ) (dimension n)).symm g).ofConv x = 0 := by
++  rw [points, definingIdeal]
++  exact mem_kostantToralPointsSubgroup_iff _ _ _ _ _ _ _ _ A g
++
++/-- A numbered root-subgroup homomorphism on matrix-valued points. -/
++noncomputable def rootSubgroupPoints (k : Fin (n + 1) ⊕ Fin (n + 1))
++    (A : Type v) [CommRing A] : Multiplicative A →* points n A :=
++  kostantToralRootSubgroupPoints
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n) k A
++
++/-- A numbered root-subgroup point is its represented divided-power exponential matrix. -/
++@[simp]
++theorem coe_rootSubgroupPoints (k : Fin (n + 1) ⊕ Fin (n + 1))
++    (A : Type v) [CommRing A] (u : Multiplicative A) :
++    (rootSubgroupPoints n k A u :
++        _root_.Matrix.GeneralLinearGroup (Fin (dimension n)) A) =
++      kostantRootSubgroupMatrix
++        (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++        (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++        (rep_kostantForm_mem_lattice n) k (isNilpotent_rep_rootGenerator n k)
++        (latticeBasis n)
++        ((AdditiveGroup.gaPointsMulEquiv (R := ℤ) (A := A)).symm u) := by
++  exact coe_kostantToralRootSubgroupPoints _ _ _ _ _ _ _ _ k A u
++
++/-- The split spin weight torus on matrix-valued carrier points. -/
++noncomputable def weightTorusPoints (A : Type v) [CommRing A] :
++    (Fin (n + 1) → Aˣ) →* points n A :=
++  kostantToralWeightTorusPoints
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n) A
++
++/-- A weight-torus point is the diagonal matrix obtained by evaluating each spin weight. -/
++@[simp]
++theorem coe_weightTorusPoints (A : Type v) [CommRing A] (s : Fin (n + 1) → Aˣ) :
++    (weightTorusPoints n A s :
++        _root_.Matrix.GeneralLinearGroup (Fin (dimension n)) A) =
++      kostantTorusMatrix (lattice n).toAddSubgroup (latticeBasis n) (basisWeight n) s := by
++  exact coe_kostantToralWeightTorusPoints _ _ _ _ _ _ _ _ A s
++
++/-! ## The Cartan action and pinning equation -/
++
++/-- The Cartan weight of a positive or negative numbered simple-root generator. -/
++def rootWeight : Fin (n + 1) ⊕ Fin (n + 1) → Fin (n + 1) → ℤ
++  | .inl i => CartanMatrix.B (n + 1) i
++  | .inr i => -CartanMatrix.B (n + 1) i
++
++/-- Each numbered root generator is a weight vector for the simple coroots. -/
++theorem lie_coroot_rootGenerator (k : Fin (n + 1) ⊕ Fin (n + 1)) (j : Fin (n + 1)) :
++    ⁅TauCeti.typeBSimpleCorootGenerator (K := ℚ) j,
++        TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ) k⁆ =
++      ((rootWeight n k j : ℤ) : ℚ) •
++        TauCeti.typeBSimpleRootGeneratorFamily k := by
++  cases k with
++  | inl i =>
++      rw [TauCeti.typeBSimpleRootGeneratorFamily_inl]
++      simpa only [rootWeight, Int.cast_smul_eq_zsmul] using
++        TauCeti.typeBSimpleCorootGenerator_lie_root (K := ℚ) j i
++  | inr i =>
++      rw [TauCeti.typeBSimpleRootGeneratorFamily_inr]
++      simpa only [rootWeight, Pi.neg_apply, Int.cast_neg, Int.cast_smul_eq_zsmul,
++        neg_smul] using TauCeti.typeBSimpleCorootGenerator_lie_negativeRoot (K := ℚ) j i
++
++/-- Conjugation by the spin weight torus rescales each root-subgroup parameter by its root
++character, on matrix-valued points. -/
++@[simp]
++theorem weightTorusPoints_conj_rootSubgroupPoints
++    (k : Fin (n + 1) ⊕ Fin (n + 1)) (A : Type v) [CommRing A]
++    (s : Fin (n + 1) → Aˣ) (u : Multiplicative A) :
++    weightTorusPoints n A s * rootSubgroupPoints n k A u *
++        (weightTorusPoints n A s)⁻¹ =
++      rootSubgroupPoints n k A
++        (Multiplicative.ofAdd
++          ((TauCeti.torusCharacter s (rootWeight n k) : A) * Multiplicative.toAdd u)) := by
++  exact kostantToralWeightTorusPoints_conj_rootSubgroupPoints
++    (TauCeti.typeBSimpleRootGeneratorFamily (K := ℚ))
++    (TauCeti.typeBSimpleCorootGenerator (K := ℚ)) (rep n) (lattice n).toAddSubgroup
++    (rep_kostantForm_mem_lattice n) (isNilpotent_rep_rootGenerator n)
++    (latticeBasis n) (basisWeight n) (isCartanWeightVector_latticeBasis n)
++    (lie_coroot_rootGenerator n k) A s u
++
++/-- Conjugation by the spin weight torus rescales each root subgroup by its root character. -/
++@[simp]
++theorem weightTorus_conj_rootSubgroup (k : Fin (n + 1) ⊕ Fin (n + 1))
++    (A : Type) [CommRing A]
++    (s : (Spec (CommRingCat.of A)).asOver (Spec (CommRingCat.of ℤ)) ⟶
++      (SplitTorus.groupScheme ℤ (Fin (n + 1))).X)
++    (u : A) :
++    (s ≫ (weightTorus n).hom.hom) *
++        ((AdditiveGroup.groupSchemePointMulEquiv A)
++            ((AdditiveGroup.gaPointsMulEquiv (R := ℤ) (A := A)).symm
++              (Multiplicative.ofAdd u)) ≫ (rootSubgroup n k).hom.hom) *
++        (s ≫ (weightTorus n).hom.hom)⁻¹ =
++      (AdditiveGroup.schemePointsMulEquiv A).symm
++          (Multiplicative.ofAdd
++            ((TauCeti.torusCharacter
++              (SplitTorus.schemePointsMulEquiv (R := ℤ) (A := A) s)
++              (rootWeight n k) : A) * u)) ≫
++        (rootSubgroup n k).hom.hom := by
++  exact kostantWeightTorusToToral_conj_kostantRootSubgroupToToralParam
++    _ _ _ _ _ _ _ (isCartanWeightVector_latticeBasis n)
++    (isNilpotent_rep_rootGenerator n) A (lie_coroot_rootGenerator n k) s u
++
++/-! ## Identification with the named simple roots -/
++
++/-- The raising-generator weight is the corresponding simple root of the uniform pinned
++type-`Bₙ₊₁` datum. -/
++theorem rootWeight_inl_eq_root_simpleIndex (ht : (TauCeti.DynkinType.B (n + 1)).Valid)
++    (i : Fin (n + 1)) :
++    rootWeight n (.inl i) =
++      ((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++        ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i) := by
++  refine Eq.trans ?_
++    (TauCeti.DynkinType.root_simpleIndex (TauCeti.DynkinType.B (n + 1)) ht i).symm
++  rw [TauCeti.DynkinType.cartanMatrix_B]
++  funext j
++  rw [rootWeight]
++
++/-- The lowering-generator weight is the negative of the corresponding pinned simple root. -/
++theorem rootWeight_inr_eq_neg_root_simpleIndex (ht : (TauCeti.DynkinType.B (n + 1)).Valid)
++    (i : Fin (n + 1)) :
++    rootWeight n (.inr i) =
++      -((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++        ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i) := by
++  funext j
++  have h := congrArg Neg.neg
++    (congrFun (rootWeight_inl_eq_root_simpleIndex n ht i) j)
++  rw [rootWeight]
++  exact h
++
++/-- On matrix-valued points, the `i`-th raising subgroup transforms through the `i`-th simple
++root of the pinned type-`Bₙ₊₁` datum. -/
++theorem weightTorusPoints_conj_rootSubgroupPoints_root_simpleIndex
++    (ht : (TauCeti.DynkinType.B (n + 1)).Valid) (i : Fin (n + 1))
++    (A : Type v) [CommRing A] (s : Fin (n + 1) → Aˣ) (u : Multiplicative A) :
++    weightTorusPoints n A s * rootSubgroupPoints n (.inl i) A u *
++        (weightTorusPoints n A s)⁻¹ =
++      rootSubgroupPoints n (.inl i) A
++        (Multiplicative.ofAdd
++          ((TauCeti.torusCharacter s
++            (((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++              ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i)) : A) *
++            Multiplicative.toAdd u)) := by
++  rw [← rootWeight_inl_eq_root_simpleIndex n ht i]
++  exact weightTorusPoints_conj_rootSubgroupPoints n (.inl i) A s u
++
++/-- On matrix-valued points, the `i`-th lowering subgroup transforms through the negative of the
++`i`-th pinned simple root. -/
++theorem weightTorusPoints_conj_rootSubgroupPoints_neg_root_simpleIndex
++    (ht : (TauCeti.DynkinType.B (n + 1)).Valid) (i : Fin (n + 1))
++    (A : Type v) [CommRing A] (s : Fin (n + 1) → Aˣ) (u : Multiplicative A) :
++    weightTorusPoints n A s * rootSubgroupPoints n (.inr i) A u *
++        (weightTorusPoints n A s)⁻¹ =
++      rootSubgroupPoints n (.inr i) A
++        (Multiplicative.ofAdd
++          ((TauCeti.torusCharacter s
++            (-((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++              ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i)) : A) *
++            Multiplicative.toAdd u)) := by
++  rw [← rootWeight_inr_eq_neg_root_simpleIndex n ht i]
++  exact weightTorusPoints_conj_rootSubgroupPoints n (.inr i) A s u
++
++/-- The `i`-th raising subgroup transforms through the `i`-th simple root on scheme points. -/
++theorem weightTorus_conj_rootSubgroup_root_simpleIndex
++    (ht : (TauCeti.DynkinType.B (n + 1)).Valid) (i : Fin (n + 1))
++    (A : Type) [CommRing A]
++    (s : (Spec (CommRingCat.of A)).asOver (Spec (CommRingCat.of ℤ)) ⟶
++      (SplitTorus.groupScheme ℤ (Fin (n + 1))).X)
++    (u : A) :
++    (s ≫ (weightTorus n).hom.hom) *
++        ((AdditiveGroup.groupSchemePointMulEquiv A)
++            ((AdditiveGroup.gaPointsMulEquiv (R := ℤ) (A := A)).symm
++              (Multiplicative.ofAdd u)) ≫ (rootSubgroup n (.inl i)).hom.hom) *
++        (s ≫ (weightTorus n).hom.hom)⁻¹ =
++      (AdditiveGroup.schemePointsMulEquiv A).symm
++          (Multiplicative.ofAdd
++            ((TauCeti.torusCharacter
++              (SplitTorus.schemePointsMulEquiv (R := ℤ) (A := A) s)
++              (((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++                ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i)) : A) * u)) ≫
++        (rootSubgroup n (.inl i)).hom.hom := by
++  rw [← rootWeight_inl_eq_root_simpleIndex n ht i]
++  exact weightTorus_conj_rootSubgroup n (.inl i) A s u
++
++/-- The `i`-th lowering subgroup transforms through the negative pinned simple root on scheme
++points. -/
++theorem weightTorus_conj_rootSubgroup_neg_root_simpleIndex
++    (ht : (TauCeti.DynkinType.B (n + 1)).Valid) (i : Fin (n + 1))
++    (A : Type) [CommRing A]
++    (s : (Spec (CommRingCat.of A)).asOver (Spec (CommRingCat.of ℤ)) ⟶
++      (SplitTorus.groupScheme ℤ (Fin (n + 1))).X)
++    (u : A) :
++    (s ≫ (weightTorus n).hom.hom) *
++        ((AdditiveGroup.groupSchemePointMulEquiv A)
++            ((AdditiveGroup.gaPointsMulEquiv (R := ℤ) (A := A)).symm
++              (Multiplicative.ofAdd u)) ≫ (rootSubgroup n (.inr i)).hom.hom) *
++        (s ≫ (weightTorus n).hom.hom)⁻¹ =
++      (AdditiveGroup.schemePointsMulEquiv A).symm
++          (Multiplicative.ofAdd
++            ((TauCeti.torusCharacter
++              (SplitTorus.schemePointsMulEquiv (R := ℤ) (A := A) s)
++              (-((TauCeti.DynkinType.B (n + 1)).simplyConnectedRootDatum ht).root
++                ((TauCeti.DynkinType.B (n + 1)).simpleIndex ht i)) : A) * u)) ≫
++        (rootSubgroup n (.inr i)).hom.hom := by
++  rw [← rootWeight_inr_eq_neg_root_simpleIndex n ht i]
++  exact weightTorus_conj_rootSubgroup n (.inr i) A s u
++
++end TauCeti.TypeBSpinCarrier
+diff --git a/TauCeti/Algebra/Lie/Orthogonal/TypeD/SpinCarrier/Basic.lean b/TauCeti/Algebra/Lie/Orthogonal/TypeD/SpinCarrier/Basic.lean
+index 4d4857e82c..49a5c0bc59 100644
+--- a/TauCeti/Algebra/Lie/Orthogonal/TypeD/SpinCarrier/Basic.lean
++++ b/TauCeti/Algebra/Lie/Orthogonal/TypeD/SpinCarrier/Basic.lean
+@@ -6,7 +6,7 @@ Authors: The Tau Ceti contributors
+ module
+ 
+ public import TauCeti.Algebra.Lie.Orthogonal.TypeD.RootGenerators
+-public import TauCeti.RepresentationTheory.Spin.Polarization.SplitEven
++public import TauCeti.RepresentationTheory.Spin.Polarization.Split.Even
+ public import TauCeti.RepresentationTheory.Spin.Polarization.TypeD.KostantLattice
+ public import
+   TauCeti.Algebra.Lie.UniversalEnveloping.Kostant.RootSubgroup.Scheme.ToralClosure.Points
+diff --git a/TauCeti/RepresentationTheory/Spin/Polarization/SplitEven.lean b/TauCeti/RepresentationTheory/Spin/Polarization/Split/Even.lean
+similarity index 98%
+rename from TauCeti/RepresentationTheory/Spin/Polarization/SplitEven.lean
+rename to TauCeti/RepresentationTheory/Spin/Polarization/Split/Even.lean
+index 7f04d6de13..f97137cb36 100644
+--- a/TauCeti/RepresentationTheory/Spin/Polarization/SplitEven.lean
++++ b/TauCeti/RepresentationTheory/Spin/Polarization/Split/Even.lean
+@@ -32,9 +32,6 @@ directly into the spin representation and Kostant-lattice constructions.
+ 
+ * C. Chevalley, *The Algebraic Theory of Spinors*, Chapter II.
+ * N. Bourbaki, *Groupes et algèbres de Lie*, Chapters 4--6, Plate IV.
+-
+-This is the concrete split-polarization input for the full-weight type-`D` spin carrier in
+-Layer 9, "The Chevalley--Demazure construction", of the ReductiveGroups roadmap.
+ -/
+ 
+ public section
+diff --git a/TauCeti/RepresentationTheory/Spin/Polarization/Split/Odd.lean b/TauCeti/RepresentationTheory/Spin/Polarization/Split/Odd.lean
+new file mode 100644
+index 0000000000..c25b58d40d
+--- /dev/null
++++ b/TauCeti/RepresentationTheory/Spin/Polarization/Split/Odd.lean
+@@ -0,0 +1,306 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import TauCeti.RepresentationTheory.Spin.Polarization.Basic
++public import Mathlib.LinearAlgebra.QuadraticForm.Dual
++public import Mathlib.LinearAlgebra.StdBasis
++
++/-!
++# The standard split odd-dimensional polarization
++
++For a commutative ring `K`, the split odd quadratic space of rank `2n + 1` is
++`(M* × M) × K`, where `M = Fin n → K`, with quadratic form
++
++```text
++  ((f, x), z) ↦ f x + z².
++```
++
++This file gives that space its canonical polarization. The two coordinate axes in the
++hyperbolic summand are the isotropic subspaces, and the final scalar coordinate is the
++orthogonal remainder. The vector with final coordinate one has quadratic norm one, so the
++polarization can be used directly by the type-`B` spin representation.
++
++## Main declarations
++
++* `TauCeti.SplitOddSpace`: the standard split quadratic space `(M* × M) × K`.
++* `TauCeti.splitOddForm`: its quadratic form `((f, x), z) ↦ f x + z²`.
++* `TauCeti.splitOddPolarization`: its canonical polarization.
++* `TauCeti.splitOddBasis`: the coordinate basis of the first isotropic summand.
++* `TauCeti.splitOddRemainderOne`: the distinguished norm-one remainder vector.
++
++## References
++
++* C. Chevalley, *The Algebraic Theory of Spinors*, Chapter II.
++* N. Bourbaki, *Groupes et algèbres de Lie*, Chapters 4--6, Plate II.
++* `TauCeti.RepresentationTheory.Spin.Polarization.Split.Even`, for the corresponding
++  even-dimensional polarization. The odd-dimensional construction adds the scalar coordinate
++  and its norm-one remainder.
++-/
++
++public section
++
++namespace TauCeti
++
++universe u
++
++/-- The standard split odd-dimensional quadratic space on `Fin n → K`. -/
++abbrev SplitOddSpace (K : Type u) [CommRing K] (n : ℕ) :=
++  (Module.Dual K (Fin n → K) × (Fin n → K)) × K
++
++/-- The standard split odd quadratic form, given by `((f, x), z) ↦ f x + z²`. -/
++def splitOddForm (K : Type u) [CommRing K] (n : ℕ) :
++    QuadraticForm K (SplitOddSpace K n) :=
++  (QuadraticForm.dualProd K (Fin n → K)).prod (QuadraticMap.sq (R := K))
++
++/-- Evaluation formula for the standard split odd quadratic form. -/
++@[simp]
++theorem splitOddForm_apply (K : Type u) [CommRing K] (n : ℕ)
++    (x : SplitOddSpace K n) : splitOddForm K n x = x.1.1 x.1.2 + x.2 * x.2 := by
++  simp [splitOddForm, QuadraticMap.sq]
++
++/-- Polarization formula for the standard split odd quadratic form. -/
++@[simp]
++theorem polar_splitOddForm (K : Type u) [CommRing K] (n : ℕ)
++    (x y : SplitOddSpace K n) :
++    QuadraticMap.polar (splitOddForm K n) x y =
++      x.1.1 y.1.2 + y.1.1 x.1.2 + 2 * x.2 * y.2 := by
++  simp [QuadraticMap.polar]
++  ring
++
++/-- The coordinate axis in the hyperbolic summand. -/
++private abbrev splitOddW (K : Type u) [CommRing K] (n : ℕ) :
++    Submodule K (SplitOddSpace K n) :=
++  ((⊥ : Submodule K (Module.Dual K (Fin n → K))).prod ⊤).prod ⊥
++
++/-- The dual-coordinate axis in the hyperbolic summand. -/
++private abbrev splitOddW' (K : Type u) [CommRing K] (n : ℕ) :
++    Submodule K (SplitOddSpace K n) :=
++  ((⊤ : Submodule K (Module.Dual K (Fin n → K))).prod ⊥).prod ⊥
++
++/-- The final scalar coordinate, as the orthogonal remainder. -/
++private abbrev splitOddLine (K : Type u) [CommRing K] (n : ℕ) :
++    Submodule K (SplitOddSpace K n) :=
++  (⊥ : Submodule K (Module.Dual K (Fin n → K) × (Fin n → K))).prod ⊤
++
++/-- Coordinate identification of the first isotropic summand with the standard module. -/
++private noncomputable def splitOddWEquiv (K : Type u) [CommRing K] (n : ℕ) :
++    splitOddW K n ≃ₗ[K] Fin n → K where
++  toFun x := x.1.1.2
++  invFun x := ⟨((0, x), 0), by simp [splitOddW]⟩
++  left_inv x := by
++    apply Subtype.ext
++    rcases x with ⟨⟨⟨f, x⟩, z⟩, hx⟩
++    simp only [splitOddW, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hx
++    rcases hx with ⟨rfl, rfl⟩
++    rfl
++  right_inv _ := rfl
++  map_add' _ _ := rfl
++  map_smul' _ _ := rfl
++
++/-- Coordinate identification of the second isotropic summand with the dual module. -/
++private noncomputable def splitOddW'Equiv (K : Type u) [CommRing K] (n : ℕ) :
++    splitOddW' K n ≃ₗ[K] Module.Dual K (Fin n → K) where
++  toFun x := x.1.1.1
++  invFun f := ⟨((f, 0), 0), by simp [splitOddW']⟩
++  left_inv x := by
++    apply Subtype.ext
++    rcases x with ⟨⟨⟨f, x⟩, z⟩, hx⟩
++    simp only [splitOddW', Submodule.mem_prod, Submodule.mem_top, Submodule.mem_bot,
++      true_and] at hx
++    rcases hx with ⟨rfl, rfl⟩
++    rfl
++  right_inv _ := rfl
++  map_add' _ _ := rfl
++  map_smul' _ _ := rfl
++
++/-- Coordinate identification of the orthogonal remainder with the scalar module. -/
++private noncomputable def splitOddLineEquiv (K : Type u) [CommRing K] (n : ℕ) :
++    splitOddLine K n ≃ₗ[K] K where
++  toFun z := z.1.2
++  invFun z := ⟨((0, 0), z), by simp [splitOddLine]⟩
++  left_inv z := by
++    apply Subtype.ext
++    rcases z with ⟨⟨p, z⟩, hz⟩
++    simp only [splitOddLine, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hz
++    subst p
++    rfl
++  right_inv _ := rfl
++  map_add' _ _ := rfl
++  map_smul' _ _ := rfl
++
++/-- The coordinate decomposition of the two isotropic axes and the orthogonal remainder. -/
++private noncomputable def splitOddDecompositionEquiv
++    (K : Type u) [CommRing K] (n : ℕ) :
++    ((splitOddW K n × splitOddW' K n) × splitOddLine K n) ≃ₗ[K] SplitOddSpace K n where
++  toFun x := (x.1.1 : SplitOddSpace K n) + x.1.2 + x.2
++  invFun x :=
++    ((⟨((0, x.1.2), 0), by simp [splitOddW]⟩,
++      ⟨((x.1.1, 0), 0), by simp [splitOddW']⟩),
++      ⟨((0, 0), x.2), by simp [splitOddLine]⟩)
++  left_inv x := by
++    rcases x with ⟨⟨⟨⟨⟨f, a⟩, z⟩, ha⟩, ⟨⟨⟨g, b⟩, w⟩, hb⟩⟩,
++      ⟨⟨p, c⟩, hc⟩⟩
++    simp only [splitOddW, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at ha
++    simp only [splitOddW', Submodule.mem_prod, Submodule.mem_top, Submodule.mem_bot,
++      true_and] at hb
++    simp only [splitOddLine, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hc
++    rcases ha with ⟨rfl, rfl⟩
++    rcases hb with ⟨rfl, rfl⟩
++    subst p
++    apply Prod.ext
++    · apply Prod.ext
++      · apply Subtype.ext
++        simp
++      · apply Subtype.ext
++        simp
++    · apply Subtype.ext
++      simp
++  right_inv x := by
++    ext <;> simp
++  map_add' x y := by
++    ext <;> simp <;> ring
++  map_smul' a x := by
++    ext <;> simp [smul_add]
++
++/-- The perfect pairing between the two isotropic coordinate axes. -/
++private noncomputable def splitOddPairingEquiv (K : Type u) [CommRing K] (n : ℕ) :
++    splitOddW' K n ≃ₗ[K] Module.Dual K (splitOddW K n) :=
++  (splitOddW'Equiv K n).trans (splitOddWEquiv K n).dualMap
++
++private theorem splitOddPairingEquiv_apply (K : Type u) [CommRing K] (n : ℕ)
++    (y : splitOddW' K n) (x : splitOddW K n) :
++    splitOddPairingEquiv K n y x = QuadraticMap.polar (splitOddForm K n) x y := by
++  rcases x with ⟨⟨⟨f, x⟩, z⟩, hx⟩
++  rcases y with ⟨⟨⟨g, y⟩, w⟩, hy⟩
++  simp only [splitOddW, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++    and_true] at hx
++  simp only [splitOddW', Submodule.mem_prod, Submodule.mem_top, Submodule.mem_bot,
++    true_and] at hy
++  rcases hx with ⟨rfl, rfl⟩
++  rcases hy with ⟨rfl, rfl⟩
++  rw [splitOddPairingEquiv, LinearEquiv.trans_apply, LinearEquiv.dualMap_apply]
++  simp [splitOddWEquiv, splitOddW'Equiv]
++
++private theorem splitOddPairing_separatingLeft (K : Type u) [CommRing K] (n : ℕ)
++    (x : splitOddW K n)
++    (hx : ∀ y : splitOddW' K n, QuadraticMap.polar (splitOddForm K n) x y = 0) :
++    x = 0 := by
++  apply (splitOddWEquiv K n).injective
++  apply (Module.forall_dual_apply_eq_zero_iff K (splitOddWEquiv K n x)).1
++  intro f
++  let y : splitOddW' K n := (splitOddW'Equiv K n).symm f
++  have hy := hx y
++  simpa [splitOddWEquiv, splitOddW'Equiv, y] using hy
++
++/-- The canonical polarization of the standard split odd quadratic space. -/
++noncomputable def splitOddPolarization (K : Type u) [CommRing K] (n : ℕ) :
++    SpinPolarizationData (splitOddForm K n) := by
++  refine
++    { W := splitOddW K n
++      W' := splitOddW' K n
++      line := splitOddLine K n
++      decompositionEquiv := splitOddDecompositionEquiv K n
++      decompositionEquiv_apply := fun x ↦ rfl
++      isotropic_W := ?_
++      isotropic_W' := ?_
++      pairingEquiv := splitOddPairingEquiv K n
++      pairingEquiv_apply := splitOddPairingEquiv_apply K n
++      pairing_separatingLeft := splitOddPairing_separatingLeft K n
++      lineCoordinate := (splitOddLineEquiv K n).toLinearMap
++      lineCoordinate_injective := (splitOddLineEquiv K n).injective
++      lineCoordinate_sq := ?_
++      line_orthogonal_W := ?_
++      line_orthogonal_W' := ?_ }
++  · rintro ⟨⟨⟨f, x⟩, z⟩, hx⟩
++    simp only [splitOddW, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hx
++    rcases hx with ⟨rfl, rfl⟩
++    simp
++  · rintro ⟨⟨⟨f, x⟩, z⟩, hx⟩
++    simp only [splitOddW', Submodule.mem_prod, Submodule.mem_top, Submodule.mem_bot,
++      true_and] at hx
++    rcases hx with ⟨rfl, rfl⟩
++    simp
++  · rintro ⟨⟨p, z⟩, hz⟩
++    simp only [splitOddLine, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hz
++    subst p
++    simp [splitOddLineEquiv]
++  · rintro ⟨⟨p, z⟩, hz⟩ ⟨⟨⟨f, x⟩, w⟩, hw⟩
++    simp only [splitOddLine, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hz
++    simp only [splitOddW, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hw
++    rcases hw with ⟨rfl, rfl⟩
++    subst p
++    simp
++  · rintro ⟨⟨p, z⟩, hz⟩ ⟨⟨⟨f, x⟩, w⟩, hw⟩
++    simp only [splitOddLine, Submodule.mem_prod, Submodule.mem_bot, Submodule.mem_top,
++      and_true] at hz
++    simp only [splitOddW', Submodule.mem_prod, Submodule.mem_top, Submodule.mem_bot,
++      true_and] at hw
++    rcases hw with ⟨rfl, rfl⟩
++    subst p
++    simp
++
++/-- The first isotropic summand of the split odd polarization is the coordinate axis. -/
++@[simp]
++theorem splitOddPolarization_W (K : Type u) [CommRing K] (n : ℕ) :
++    (splitOddPolarization K n).W =
++      ((⊥ : Submodule K (Module.Dual K (Fin n → K))).prod ⊤).prod ⊥ := by
++  rw [splitOddPolarization]
++
++/-- The second isotropic summand of the split odd polarization is the dual-coordinate axis. -/
++@[simp]
++theorem splitOddPolarization_W' (K : Type u) [CommRing K] (n : ℕ) :
++    (splitOddPolarization K n).W' =
++      ((⊤ : Submodule K (Module.Dual K (Fin n → K))).prod ⊥).prod ⊥ := by
++  rw [splitOddPolarization]
++
++/-- The orthogonal remainder of the split odd polarization is the final scalar axis. -/
++@[simp]
++theorem splitOddPolarization_line (K : Type u) [CommRing K] (n : ℕ) :
++    (splitOddPolarization K n).line =
++      (⊥ : Submodule K (Module.Dual K (Fin n → K) × (Fin n → K))).prod ⊤ := by
++  rw [splitOddPolarization]
++
++/-- The coordinate basis of the first isotropic summand. -/
++noncomputable def splitOddBasis (K : Type u) [CommRing K] (n : ℕ) :
++    Module.Basis (Fin n) K (splitOddPolarization K n).W :=
++  (Pi.basisFun K (Fin n)).map <|
++    (splitOddWEquiv K n).symm.trans
++      (LinearEquiv.ofEq _ _ (splitOddPolarization_W K n).symm)
++
++/-- A coordinate-basis vector is the corresponding standard vector on the second axis. -/
++@[simp]
++theorem coe_splitOddBasis (K : Type u) [CommRing K] (n : ℕ) (i : Fin n) :
++    ((splitOddBasis K n i : (splitOddPolarization K n).W) : SplitOddSpace K n) =
++      ((0, Pi.single i 1), 0) := by
++  rw [splitOddBasis, Module.Basis.map_apply]
++  simp [splitOddWEquiv]
++
++/-- The distinguished vector of quadratic norm one in the orthogonal remainder. -/
++noncomputable def splitOddRemainderOne (K : Type u) [CommRing K] (n : ℕ) :
++    (splitOddPolarization K n).line :=
++  ⟨((0, 0), 1), by simp [splitOddPolarization_line]⟩
++
++/-- The distinguished remainder vector has the expected ambient coordinates. -/
++@[simp]
++theorem coe_splitOddRemainderOne (K : Type u) [CommRing K] (n : ℕ) :
++    (splitOddRemainderOne K n : SplitOddSpace K n) = ((0, 0), 1) := by
++  rw [splitOddRemainderOne]
++
++/-- The distinguished remainder vector has quadratic norm one. -/
++theorem splitOddForm_remainderOne (K : Type u) [CommRing K] (n : ℕ) :
++    splitOddForm K n (splitOddRemainderOne K n : SplitOddSpace K n) = 1 := by
++  simp
++
++end TauCeti

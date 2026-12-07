@@ -1,0 +1,789 @@
+feat: transport K₀(proj R), G₀(mod R) and the Cartan map along ring isomorphisms (#8173)
+
+* feat: transport K₀(proj R), G₀(mod R) and the Cartan map along ring isomorphisms
+
+A ring isomorphism e : R ≃+* S induces, by restriction of scalars, an exact
+equivalence ModuleCat S ≌ ModuleCat R preserving and reflecting finite
+generation and projectivity. Restrict it to the finitely generated and the
+finitely generated projective modules and descend to isomorphisms
+G₀(mod S) ≃+ G₀(mod R) and K₀(proj S) ≃+ K₀(proj R) intertwining the Cartan
+maps, so bijectivity of the Cartan map is invariant under ring isomorphism.
+
+Move CartanMap.lean to CartanMap/Basic.lean and add there the transport of
+the two named exact structures along an exact equivalence of module
+categories, which only that module can state.
+
+Co-Authored-By: Claude Code <noreply@github.com>
+
+* refactor: drop duplicated conflation-exactness and pullback lemmas
+
+Address the reuse review on the ring-isomorphism invariance of K₀(proj R)
+and G₀(mod R):
+
+- Remove `ExactStructure.isConflationExact_abelian_of_isEquivalence`.
+  Mathlib's `isEquivalencePreservesLimits` / `isEquivalence_preservesColimits`
+  instances already supply the finite-limit and finite-colimit hypotheses
+  of `ExactStructure.isConflationExact_abelian`, which the ring-equivalence
+  call site now uses directly. `Exact/Functor.lean` is back to its state on
+  `main`.
+- Remove the two public restatements of `isFG_inverseImage_restrictScalars`
+  and `finiteProjectiveModules_inverseImage_restrictScalars` for the functor
+  of `restrictScalarsEquivalenceOfRingEquiv`. Passing the original theorems
+  to `congrFullSubcategory` directly elaborates but leaves the additivity
+  instance of the restricted equivalence unsynthesizable (instance search
+  does not unfold the equivalence's `functor` field), so the two call sites
+  transport the original theorems along the `simps` equation
+  `restrictScalarsEquivalenceOfRingEquiv_functor` instead.
+
+Co-Authored-By: Claude Code <noreply@github.com>
+
+* refactor: file the ring-isomorphism K₀ API under RingHom/RingEquiv and add functoriality laws
+
+Place every declaration whose first explicit argument is a Mathlib ring homomorphism, ring
+isomorphism or category equivalence in that type's root namespace, so the intended dot notation
+elaborates: the restriction-of-scalars lemmas move from ModuleCat to RingHom and RingEquiv, the
+ring-isomorphism invariance file moves into RingEquiv (dropping the redundant OfRingEquiv
+suffixes), and the four exact-structure transport lemmas of CartanMap/Basic move into
+CategoryTheory.Equivalence.
+
+Add the identity, inverse and composition laws finiteModulesK0Equiv_refl/_symm/_trans and their
+finiteProjectiveModulesK0Equiv companions. The _symm_of generator lemmas lose their simp
+attribute because simp now normalises their left-hand sides through _symm and _of.
+Co-Authored-By: Claude Code <noreply@github.com>
+
+* feat: expose ring-equiv maps on module morphisms
+
+* refactor: use generic exactness and bijectivity lemmas
+
+* refactor: prove Cartan transport laws through public interfaces
+
+* refactor: share the restricted-functor inclusion law
+
+Add `CategoryTheory.Equivalence.congrFullSubcategory_functor_comp_ι` and
+`congrFullSubcategory_inverse_comp_ι`, stating that the functors of an
+equivalence restricted to corresponding full subcategories, followed by the
+inclusions, are the inclusions followed by the original functors. The four
+map-on-morphisms lemmas for the restriction-of-scalars equivalences now
+derive their functor comparison from these two lemmas instead of repeating
+the same `Functor.ext` argument.
+
+* docs: document the pointwise Cartan naturality formula
+
+Add a docstring to `RingEquiv.cartanMap_finiteProjectiveModulesK0Equiv`,
+which the module header lists among the main results, describing it as the
+pointwise form of `cartanMap_comp_finiteProjectiveModulesK0Equiv` and
+spelling out which direction the two Grothendieck-group transports go.
+
+---------
+
+Co-authored-by: Claude Code <noreply@github.com>
+
+diff --git a/TauCeti/Algebra/Category/ModuleCat/CartanMap.lean b/TauCeti/Algebra/Category/ModuleCat/CartanMap/Basic.lean
+similarity index 87%
+rename from TauCeti/Algebra/Category/ModuleCat/CartanMap.lean
+rename to TauCeti/Algebra/Category/ModuleCat/CartanMap/Basic.lean
+index a0fe42754a..e08ff37284 100644
+--- a/TauCeti/Algebra/Category/ModuleCat/CartanMap.lean
++++ b/TauCeti/Algebra/Category/ModuleCat/CartanMap/Basic.lean
+@@ -76,6 +76,10 @@ Krull--Schmidt hypotheses of a finite-dimensional algebra.
+   generated projectives is the split one.
+ * `TauCeti.finiteModulesExactK0Equiv`: the explicit comparison between the named finite-module
+   exact structure and the structure induced directly from all modules.
++* `CategoryTheory.Equivalence.isConflationExact_finiteModules_congrFullSubcategory_functor` and
++  its `finiteProjectiveModules` and `_inverse` companions: an exact equivalence of module
++  categories respecting the two object properties restricts to exact equivalences of the two
++  subcategories. These are dot notation on the equivalence.
+ * `TauCeti.cartanMap_apply`: the Cartan map factors through the Grothendieck group of the modules
+   admitting finite resolutions by finitely generated projectives, by the resolution theorem.
+ * `TauCeti.moduleEulerClassOf_eq`: every finite projective resolution computes the module Euler
+@@ -271,6 +275,78 @@ noncomputable def cartanMap :
+       ExactK0.of ⟨M, (ModuleCat.isFG_iff M).mpr (finiteProjectiveModules_iff.mp hM).1⟩ :=
+   ExactK0.map_of _ _ _
+ 
++/-! ### Transport along exact equivalences -/
++
++-- These four statements are instances of
++-- `TauCeti.ExactStructure.isConflationExact_congrFullSubcategory_functor` and its inverse
++-- companion. They are recorded here, rather than at their point of use, because the bodies of
++-- `finiteModulesExactStructure` and `finiteProjectiveModulesExactStructure` are not exposed, so
++-- only this module can identify these structures with `ExactStructure.fullSubcategory`.
++end TauCeti
++
++namespace CategoryTheory.Equivalence
++
++open TauCeti
++
++universe u
++
++variable {R S : Type u} [Ring R] [Ring S] (e : ModuleCat.{u} S ≌ ModuleCat.{u} R)
++  [e.functor.Additive]
++
++/-- An exact equivalence of module categories pulling the finitely generated `R`-modules back to
++the finitely generated `S`-modules restricts to a conflation-exact functor between the finitely
++generated modules. -/
++theorem isConflationExact_finiteModules_congrFullSubcategory_functor
++    (hF : (ExactStructure.abelian (ModuleCat.{u} S)).IsConflationExact
++      (ExactStructure.abelian (ModuleCat.{u} R)) e.functor)
++    (h : (ModuleCat.isFG R).inverseImage e.functor = ModuleCat.isFG S) :
++    (finiteModulesExactStructure S).IsConflationExact (finiteModulesExactStructure R)
++      (e.congrFullSubcategory h).functor :=
++  ExactStructure.isConflationExact_congrFullSubcategory_functor _ _ e hF h
++
++/-- The inverse of an exact equivalence of module categories pulling the finitely generated
++`R`-modules back to the finitely generated `S`-modules restricts to a conflation-exact functor
++between the finitely generated modules. -/
++theorem isConflationExact_finiteModules_congrFullSubcategory_inverse
++    (hG : (ExactStructure.abelian (ModuleCat.{u} R)).IsConflationExact
++      (ExactStructure.abelian (ModuleCat.{u} S)) e.inverse)
++    (h : (ModuleCat.isFG R).inverseImage e.functor = ModuleCat.isFG S) :
++    (finiteModulesExactStructure R).IsConflationExact (finiteModulesExactStructure S)
++      (e.congrFullSubcategory h).inverse :=
++  ExactStructure.isConflationExact_congrFullSubcategory_inverse _ _ e hG h
++
++/-- An exact equivalence of module categories pulling the finitely generated projective
++`R`-modules back to the finitely generated projective `S`-modules restricts to a conflation-exact
++functor between the finitely generated projective modules. -/
++theorem isConflationExact_finiteProjectiveModules_congrFullSubcategory_functor
++    (hF : (ExactStructure.abelian (ModuleCat.{u} S)).IsConflationExact
++      (ExactStructure.abelian (ModuleCat.{u} R)) e.functor)
++    (h : (finiteProjectiveModules R).inverseImage e.functor = finiteProjectiveModules S) :
++    (finiteProjectiveModulesExactStructure S).IsConflationExact
++      (finiteProjectiveModulesExactStructure R) (e.congrFullSubcategory h).functor :=
++  ExactStructure.isConflationExact_congrFullSubcategory_functor _ _ e hF h
++
++/-- The inverse of an exact equivalence of module categories pulling the finitely generated
++projective `R`-modules back to the finitely generated projective `S`-modules restricts to a
++conflation-exact functor between the finitely generated projective modules. -/
++theorem isConflationExact_finiteProjectiveModules_congrFullSubcategory_inverse
++    (hG : (ExactStructure.abelian (ModuleCat.{u} R)).IsConflationExact
++      (ExactStructure.abelian (ModuleCat.{u} S)) e.inverse)
++    (h : (finiteProjectiveModules R).inverseImage e.functor = finiteProjectiveModules S) :
++    (finiteProjectiveModulesExactStructure R).IsConflationExact
++      (finiteProjectiveModulesExactStructure S) (e.congrFullSubcategory h).inverse :=
++  ExactStructure.isConflationExact_congrFullSubcategory_inverse _ _ e hG h
++
++end CategoryTheory.Equivalence
++
++namespace TauCeti
++
++open CategoryTheory CategoryTheory.Limits CategoryTheory.ObjectProperty
++
++universe u
++
++variable (R : Type u) [Ring R]
++
+ /-! ### The resolution theorem -/
+ 
+ /-- A module admitting a finite resolution by finitely generated projectives is itself finitely
+diff --git a/TauCeti/Algebra/Category/ModuleCat/CartanMap/RingEquiv.lean b/TauCeti/Algebra/Category/ModuleCat/CartanMap/RingEquiv.lean
+new file mode 100644
+index 0000000000..b91a45fc85
+--- /dev/null
++++ b/TauCeti/Algebra/Category/ModuleCat/CartanMap/RingEquiv.lean
+@@ -0,0 +1,414 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import TauCeti.Algebra.Category.ModuleCat.CartanMap.Basic
++public import TauCeti.Algebra.Category.ModuleCat.RestrictScalars
++
++/-!
++# Invariance of `K₀(proj R)`, `G₀(mod R)` and the Cartan map under ring isomorphisms
++
++A ring isomorphism `e : R ≃+* S` induces, by restriction of scalars, an equivalence of module
++categories `ModuleCat S ≌ ModuleCat R`. It preserves and reflects finite generation and
++projectivity, and it is exact, so it restricts to exact equivalences between the finitely
++generated modules and between the finitely generated projective modules over the two rings. On
++Grothendieck groups this gives isomorphisms
++
++```text
++K₀(proj S) ≃ K₀(proj R),   G₀(mod S) ≃ G₀(mod R),
++```
++
++both sending the class of a module to the class of the same module with scalars restricted along
++`e`, and the square they form with the two Cartan maps commutes. In particular the Cartan map of
++`R` is an isomorphism if and only if that of `S` is.
++
++For an algebra isomorphism `e : A ≃ₐ[k] B` the statements apply to `e.toRingEquiv`, so
++`K₀(proj A)`, `G₀(mod A)` and the Cartan map are invariants of the isomorphism class of the
++algebra `A`.
++
++The API is dot notation on the ring isomorphism: use `e.finiteModulesK0Equiv`,
++`e.finiteProjectiveModulesK0Equiv` and `e.cartanMap_bijective_iff`.
++
++## Main definitions
++
++* `RingEquiv.finiteModulesEquivalence` and `RingEquiv.finiteProjectiveModulesEquivalence`:
++  restriction of scalars along a ring isomorphism, as equivalences between the finitely generated,
++  respectively finitely generated projective, modules over the two rings.
++* `RingEquiv.finiteModulesK0Equiv` and `RingEquiv.finiteProjectiveModulesK0Equiv`: the induced
++  isomorphisms `G₀(mod S) ≃+ G₀(mod R)` and `K₀(proj S) ≃+ K₀(proj R)`.
++
++## Main results
++
++* `RingEquiv.isFG_inverseImage_restrictScalars` and
++  `RingEquiv.finiteProjectiveModules_inverseImage_restrictScalars`: restriction of scalars along a
++  ring isomorphism pulls the two object properties back to each other.
++* `RingEquiv.finiteModulesK0Equiv_refl`, `RingEquiv.finiteModulesK0Equiv_symm` and
++  `RingEquiv.finiteModulesK0Equiv_trans`, with their `finiteProjectiveModulesK0Equiv`
++  companions: the induced isomorphisms are functorial in the ring isomorphism.
++* `RingEquiv.cartanMap_comp_finiteProjectiveModulesK0Equiv` and
++  `RingEquiv.cartanMap_finiteProjectiveModulesK0Equiv`: the Cartan maps of `R` and `S` commute
++  with the two induced isomorphisms.
++* `RingEquiv.cartanMap_bijective_iff`: the Cartan map of `R` is bijective if and only if the
++  Cartan map of `S` is.
++
++## References
++
++* Charles A. Weibel, *The K-book: An Introduction to Algebraic K-theory*, Chapter II, Section 2,
++  for the invariance of `K₀` of a ring under ring isomorphisms and Morita equivalences.
++-/
++
++public section
++
++namespace RingEquiv
++
++open CategoryTheory CategoryTheory.ObjectProperty TauCeti
++
++universe u
++
++variable {R S : Type u} [Ring R] [Ring S] (e : R ≃+* S)
++
++/-! ### Restriction of scalars on the two object properties -/
++
++/-- Restriction of scalars along a ring isomorphism pulls the finitely generated `R`-modules
++back to the finitely generated `S`-modules. -/
++theorem isFG_inverseImage_restrictScalars :
++    (ModuleCat.isFG.{u} R).inverseImage (ModuleCat.restrictScalars e.toRingHom) =
++      ModuleCat.isFG.{u} S :=
++  funext fun M ↦ propext (e.toRingHom.isFG_restrictScalars_iff e.surjective M)
++
++/-- Restriction of scalars along a ring isomorphism pulls the finitely generated projective
++`R`-modules back to the finitely generated projective `S`-modules. -/
++theorem finiteProjectiveModules_inverseImage_restrictScalars :
++    (finiteProjectiveModules R).inverseImage (ModuleCat.restrictScalars e.toRingHom) =
++      finiteProjectiveModules S := by
++  funext M
++  rw [prop_inverseImage_iff, finiteProjectiveModules_iff, finiteProjectiveModules_iff,
++    e.toRingHom.finite_restrictScalars_iff e.surjective, e.projective_restrictScalars_iff]
++
++/-! ### The equivalences of module subcategories
++
++The two pullback equalities above are transported along
++`ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor` before being passed to
++`CategoryTheory.Equivalence.congrFullSubcategory`: the additivity instance of the restricted
++equivalence is found by instance search only when the hypothesis is stated syntactically for the
++functor of `ModuleCat.restrictScalarsEquivalenceOfRingEquiv e`. -/
++
++/-- **Restriction of scalars on finitely generated modules.** A ring isomorphism `e : R ≃+* S`
++induces an equivalence from the finitely generated `S`-modules to the finitely generated
++`R`-modules, sending a module to the same module with scalars restricted along `e`. -/
++noncomputable def finiteModulesEquivalence : FGModuleCat.{u} S ≌ FGModuleCat.{u} R :=
++  (ModuleCat.restrictScalarsEquivalenceOfRingEquiv e).congrFullSubcategory
++    (ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor e ▸
++      e.isFG_inverseImage_restrictScalars)
++
++/-- **Restriction of scalars on finitely generated projective modules.** A ring isomorphism
++`e : R ≃+* S` induces an equivalence from the finitely generated projective `S`-modules to the
++finitely generated projective `R`-modules, sending a module to the same module with scalars
++restricted along `e`. -/
++noncomputable def finiteProjectiveModulesEquivalence :
++    (finiteProjectiveModules S).FullSubcategory ≌ (finiteProjectiveModules R).FullSubcategory :=
++  (ModuleCat.restrictScalarsEquivalenceOfRingEquiv e).congrFullSubcategory
++    (ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor e ▸
++      e.finiteProjectiveModules_inverseImage_restrictScalars)
++
++instance : e.finiteModulesEquivalence.functor.Additive := by
++  unfold finiteModulesEquivalence
++  infer_instance
++
++instance : e.finiteProjectiveModulesEquivalence.functor.Additive := by
++  unfold finiteProjectiveModulesEquivalence
++  infer_instance
++
++@[simp]
++theorem finiteModulesEquivalence_functor_obj_obj (M : FGModuleCat.{u} S) :
++    (e.finiteModulesEquivalence.functor.obj M).obj =
++      (ModuleCat.restrictScalars e.toRingHom).obj M.obj := by
++  simp only [finiteModulesEquivalence, Equivalence.congrFullSubcategory_functor_eq_lift,
++    lift_obj_obj, Functor.comp_obj, ι_obj,
++    ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor]
++
++@[simp]
++theorem finiteModulesEquivalence_functor_map_hom {M N : FGModuleCat.{u} S} (f : M ⟶ N) :
++    (e.finiteModulesEquivalence.functor.map f).hom =
++      eqToHom (e.finiteModulesEquivalence_functor_obj_obj M) ≫
++        (ModuleCat.restrictScalars e.toRingHom).map f.hom ≫
++        eqToHom (e.finiteModulesEquivalence_functor_obj_obj N).symm := by
++  have h : e.finiteModulesEquivalence.functor ⋙ (ModuleCat.isFG R).ι =
++      (ModuleCat.isFG S).ι ⋙ ModuleCat.restrictScalars e.toRingHom := by
++    rw [finiteModulesEquivalence, Equivalence.congrFullSubcategory_functor_comp_ι,
++      ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor]
++  simpa only [Functor.comp_map, ι_map] using Functor.congr_hom h f
++
++@[simp]
++theorem finiteModulesEquivalence_inverse_obj_obj (M : FGModuleCat.{u} R) :
++    (e.finiteModulesEquivalence.inverse.obj M).obj =
++      (ModuleCat.restrictScalars e.symm.toRingHom).obj M.obj := by
++  simp only [finiteModulesEquivalence, Equivalence.congrFullSubcategory_inverse_eq_lift,
++    lift_obj_obj, Functor.comp_obj, ι_obj,
++    ModuleCat.restrictScalarsEquivalenceOfRingEquiv_inverse, toRingHom_eq_coe]
++
++@[simp]
++theorem finiteModulesEquivalence_inverse_map_hom {M N : FGModuleCat.{u} R} (f : M ⟶ N) :
++    (e.finiteModulesEquivalence.inverse.map f).hom =
++      eqToHom (e.finiteModulesEquivalence_inverse_obj_obj M) ≫
++        (ModuleCat.restrictScalars e.symm.toRingHom).map f.hom ≫
++        eqToHom (e.finiteModulesEquivalence_inverse_obj_obj N).symm := by
++  have h : e.finiteModulesEquivalence.inverse ⋙ (ModuleCat.isFG S).ι =
++      (ModuleCat.isFG R).ι ⋙ ModuleCat.restrictScalars e.symm.toRingHom := by
++    rw [finiteModulesEquivalence, Equivalence.congrFullSubcategory_inverse_comp_ι,
++      ModuleCat.restrictScalarsEquivalenceOfRingEquiv_inverse, toRingHom_eq_coe]
++  simpa only [Functor.comp_map, ι_map] using Functor.congr_hom h f
++
++@[simp]
++theorem finiteProjectiveModulesEquivalence_functor_obj_obj
++    (M : (finiteProjectiveModules S).FullSubcategory) :
++    (e.finiteProjectiveModulesEquivalence.functor.obj M).obj =
++      (ModuleCat.restrictScalars e.toRingHom).obj M.obj := by
++  simp only [finiteProjectiveModulesEquivalence,
++    Equivalence.congrFullSubcategory_functor_eq_lift, lift_obj_obj, Functor.comp_obj, ι_obj,
++    ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor]
++
++@[simp]
++theorem finiteProjectiveModulesEquivalence_functor_map_hom
++    {M N : (finiteProjectiveModules S).FullSubcategory} (f : M ⟶ N) :
++    (e.finiteProjectiveModulesEquivalence.functor.map f).hom =
++      eqToHom (e.finiteProjectiveModulesEquivalence_functor_obj_obj M) ≫
++        (ModuleCat.restrictScalars e.toRingHom).map f.hom ≫
++        eqToHom (e.finiteProjectiveModulesEquivalence_functor_obj_obj N).symm := by
++  have h : e.finiteProjectiveModulesEquivalence.functor ⋙ (finiteProjectiveModules R).ι =
++      (finiteProjectiveModules S).ι ⋙ ModuleCat.restrictScalars e.toRingHom := by
++    rw [finiteProjectiveModulesEquivalence, Equivalence.congrFullSubcategory_functor_comp_ι,
++      ModuleCat.restrictScalarsEquivalenceOfRingEquiv_functor]
++  simpa only [Functor.comp_map, ι_map] using Functor.congr_hom h f
++
++@[simp]
++theorem finiteProjectiveModulesEquivalence_inverse_obj_obj
++    (M : (finiteProjectiveModules R).FullSubcategory) :
++    (e.finiteProjectiveModulesEquivalence.inverse.obj M).obj =
++      (ModuleCat.restrictScalars e.symm.toRingHom).obj M.obj := by
++  simp only [finiteProjectiveModulesEquivalence,
++    Equivalence.congrFullSubcategory_inverse_eq_lift, lift_obj_obj, Functor.comp_obj, ι_obj,
++    ModuleCat.restrictScalarsEquivalenceOfRingEquiv_inverse, toRingHom_eq_coe]
++
++@[simp]
++theorem finiteProjectiveModulesEquivalence_inverse_map_hom
++    {M N : (finiteProjectiveModules R).FullSubcategory} (f : M ⟶ N) :
++    (e.finiteProjectiveModulesEquivalence.inverse.map f).hom =
++      eqToHom (e.finiteProjectiveModulesEquivalence_inverse_obj_obj M) ≫
++        (ModuleCat.restrictScalars e.symm.toRingHom).map f.hom ≫
++        eqToHom (e.finiteProjectiveModulesEquivalence_inverse_obj_obj N).symm := by
++  have h : e.finiteProjectiveModulesEquivalence.inverse ⋙ (finiteProjectiveModules S).ι =
++      (finiteProjectiveModules R).ι ⋙ ModuleCat.restrictScalars e.symm.toRingHom := by
++    rw [finiteProjectiveModulesEquivalence, Equivalence.congrFullSubcategory_inverse_comp_ι,
++      ModuleCat.restrictScalarsEquivalenceOfRingEquiv_inverse, toRingHom_eq_coe]
++  simpa only [Functor.comp_map, ι_map] using Functor.congr_hom h f
++
++/-- The equivalence of finitely generated module categories induced by a ring isomorphism is
++conflation-exact. -/
++theorem isConflationExact_finiteModulesEquivalence_functor :
++    (finiteModulesExactStructure S).IsConflationExact (finiteModulesExactStructure R)
++      e.finiteModulesEquivalence.functor :=
++  Equivalence.isConflationExact_finiteModules_congrFullSubcategory_functor _
++    (ExactStructure.isConflationExact_abelian _) _
++
++/-- The inverse of the equivalence of finitely generated module categories induced by a ring
++isomorphism is conflation-exact. -/
++theorem isConflationExact_finiteModulesEquivalence_inverse :
++    (finiteModulesExactStructure R).IsConflationExact (finiteModulesExactStructure S)
++      e.finiteModulesEquivalence.inverse :=
++  Equivalence.isConflationExact_finiteModules_congrFullSubcategory_inverse _
++    (ExactStructure.isConflationExact_abelian _) _
++
++/-- The equivalence of finitely generated projective module categories induced by a ring
++isomorphism is conflation-exact. -/
++theorem isConflationExact_finiteProjectiveModulesEquivalence_functor :
++    (finiteProjectiveModulesExactStructure S).IsConflationExact
++      (finiteProjectiveModulesExactStructure R) e.finiteProjectiveModulesEquivalence.functor :=
++  Equivalence.isConflationExact_finiteProjectiveModules_congrFullSubcategory_functor _
++    (ExactStructure.isConflationExact_abelian _) _
++
++/-- The inverse of the equivalence of finitely generated projective module categories induced by
++a ring isomorphism is conflation-exact. -/
++theorem isConflationExact_finiteProjectiveModulesEquivalence_inverse :
++    (finiteProjectiveModulesExactStructure R).IsConflationExact
++      (finiteProjectiveModulesExactStructure S) e.finiteProjectiveModulesEquivalence.inverse :=
++  Equivalence.isConflationExact_finiteProjectiveModules_congrFullSubcategory_inverse _
++    (ExactStructure.isConflationExact_abelian _) _
++
++/-! ### The induced isomorphisms of Grothendieck groups -/
++
++/-- **Invariance of `G₀(mod R)` under ring isomorphisms.** A ring isomorphism `e : R ≃+* S`
++induces `G₀(mod S) ≃+ G₀(mod R)`, sending the class of a finitely generated `S`-module to the
++class of the same module with scalars restricted along `e`. -/
++noncomputable def finiteModulesK0Equiv :
++    ExactK0.{u} (finiteModulesExactStructure S) ≃+ ExactK0.{u} (finiteModulesExactStructure R) :=
++  ExactK0.mapEquiv e.finiteModulesEquivalence e.isConflationExact_finiteModulesEquivalence_functor
++    e.isConflationExact_finiteModulesEquivalence_inverse
++
++/-- **Invariance of `K₀(proj R)` under ring isomorphisms.** A ring isomorphism `e : R ≃+* S`
++induces `K₀(proj S) ≃+ K₀(proj R)`, sending the class of a finitely generated projective
++`S`-module to the class of the same module with scalars restricted along `e`. -/
++noncomputable def finiteProjectiveModulesK0Equiv :
++    ExactK0.{u} (finiteProjectiveModulesExactStructure S) ≃+
++      ExactK0.{u} (finiteProjectiveModulesExactStructure R) :=
++  ExactK0.mapEquiv e.finiteProjectiveModulesEquivalence
++    e.isConflationExact_finiteProjectiveModulesEquivalence_functor
++    e.isConflationExact_finiteProjectiveModulesEquivalence_inverse
++
++@[simp]
++theorem finiteModulesK0Equiv_of (M : FGModuleCat.{u} S) :
++    e.finiteModulesK0Equiv (ExactK0.of M) = ExactK0.of (e.finiteModulesEquivalence.functor.obj M) :=
++  ExactK0.mapEquiv_of.{u, u} _ _ _ M
++
++-- Not a `simp` lemma: `simp` normalises the left-hand side through `finiteModulesK0Equiv_symm`
++-- and `finiteModulesK0Equiv_of` instead.
++theorem finiteModulesK0Equiv_symm_of (M : FGModuleCat.{u} R) :
++    e.finiteModulesK0Equiv.symm (ExactK0.of M) =
++      ExactK0.of (e.finiteModulesEquivalence.inverse.obj M) :=
++  ExactK0.mapEquiv_symm_of.{u, u} _ _ _ M
++
++@[simp]
++theorem finiteProjectiveModulesK0Equiv_of (M : (finiteProjectiveModules S).FullSubcategory) :
++    e.finiteProjectiveModulesK0Equiv (ExactK0.of.{u} M) =
++      ExactK0.of.{u} (e.finiteProjectiveModulesEquivalence.functor.obj M) :=
++  ExactK0.mapEquiv_of.{u, u} _ _ _ M
++
++-- Not a `simp` lemma: `simp` normalises the left-hand side through
++-- `finiteProjectiveModulesK0Equiv_symm` and `finiteProjectiveModulesK0Equiv_of` instead.
++theorem finiteProjectiveModulesK0Equiv_symm_of
++    (M : (finiteProjectiveModules R).FullSubcategory) :
++    e.finiteProjectiveModulesK0Equiv.symm (ExactK0.of.{u} M) =
++      ExactK0.of.{u} (e.finiteProjectiveModulesEquivalence.inverse.obj M) :=
++  ExactK0.mapEquiv_symm_of.{u, u} _ _ _ M
++
++/-! ### Functoriality in the ring isomorphism
++
++Restriction of scalars along the identity, along the inverse and along a composite of ring
++isomorphisms identifies with the identity, the inverse and the composite of the restrictions.
++The identity and composition isomorphisms in `ModuleCat` lift to the full subcategories.
++Isomorphic objects have the same class in exact `K₀`, so these comparisons give functoriality
++without requiring equality of the underlying restricted module structures. -/
++
++/-- Restriction along the identity ring isomorphism induces the identity on `G₀(mod R)`. -/
++@[simp]
++theorem finiteModulesK0Equiv_refl :
++    (RingEquiv.refl R).finiteModulesK0Equiv = AddEquiv.refl _ :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, finiteModulesK0Equiv_of, AddEquiv.refl_apply]
++    apply ExactK0.of_congr
++    apply ObjectProperty.isoMk
++    simpa only [finiteModulesEquivalence_functor_obj_obj, toRingHom_refl, Functor.id_obj] using
++      (ModuleCat.restrictScalarsId R).app M.obj
++
++/-- Restriction along the inverse ring isomorphism induces the inverse isomorphism on `G₀`. -/
++@[simp]
++theorem finiteModulesK0Equiv_symm : e.finiteModulesK0Equiv.symm = e.symm.finiteModulesK0Equiv :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, finiteModulesK0Equiv_symm_of, finiteModulesK0Equiv_of]
++    apply congrArg ExactK0.of
++    apply FullSubcategory.ext
++    rw [finiteModulesEquivalence_inverse_obj_obj, finiteModulesEquivalence_functor_obj_obj]
++
++/-- Restriction along a composite of ring isomorphisms induces the reverse composite on `G₀`. -/
++@[simp]
++theorem finiteModulesK0Equiv_trans {T : Type u} [Ring T] (e' : S ≃+* T) :
++    e'.finiteModulesK0Equiv.trans e.finiteModulesK0Equiv = (e.trans e').finiteModulesK0Equiv :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, AddEquiv.trans_apply, finiteModulesK0Equiv_of]
++    apply ExactK0.of_congr
++    apply ObjectProperty.isoMk
++    simpa only [finiteModulesEquivalence_functor_obj_obj, toRingHom_trans, Functor.comp_obj] using
++      (ModuleCat.restrictScalarsComp e.toRingHom e'.toRingHom).symm.app M.obj
++
++/-- Restriction along the identity ring isomorphism induces the identity on `K₀(proj R)`. -/
++@[simp]
++theorem finiteProjectiveModulesK0Equiv_refl :
++    (RingEquiv.refl R).finiteProjectiveModulesK0Equiv = AddEquiv.refl _ :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, finiteProjectiveModulesK0Equiv_of,
++      AddEquiv.refl_apply]
++    apply ExactK0.of_congr
++    apply ObjectProperty.isoMk
++    simpa only [finiteProjectiveModulesEquivalence_functor_obj_obj, toRingHom_refl,
++      Functor.id_obj] using
++      (ModuleCat.restrictScalarsId R).app M.obj
++
++/-- Restriction along the inverse ring isomorphism induces the inverse isomorphism on `K₀`. -/
++@[simp]
++theorem finiteProjectiveModulesK0Equiv_symm :
++    e.finiteProjectiveModulesK0Equiv.symm = e.symm.finiteProjectiveModulesK0Equiv :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, finiteProjectiveModulesK0Equiv_symm_of,
++      finiteProjectiveModulesK0Equiv_of]
++    apply congrArg ExactK0.of
++    apply FullSubcategory.ext
++    rw [finiteProjectiveModulesEquivalence_inverse_obj_obj,
++      finiteProjectiveModulesEquivalence_functor_obj_obj]
++
++/-- Restriction along a composite of ring isomorphisms induces the reverse composite on `K₀`. -/
++@[simp]
++theorem finiteProjectiveModulesK0Equiv_trans {T : Type u} [Ring T] (e' : S ≃+* T) :
++    e'.finiteProjectiveModulesK0Equiv.trans e.finiteProjectiveModulesK0Equiv =
++      (e.trans e').finiteProjectiveModulesK0Equiv :=
++  AddEquiv.toAddMonoidHom_injective <| ExactK0.hom_ext fun M ↦ by
++    simp only [AddEquiv.coe_toAddMonoidHom, AddEquiv.trans_apply,
++      finiteProjectiveModulesK0Equiv_of]
++    apply ExactK0.of_congr
++    apply ObjectProperty.isoMk
++    simpa only [finiteProjectiveModulesEquivalence_functor_obj_obj, toRingHom_trans,
++      Functor.comp_obj] using
++      (ModuleCat.restrictScalarsComp e.toRingHom e'.toRingHom).symm.app M.obj
++
++/-! ### Compatibility with the Cartan map -/
++
++/-- **Naturality of the Cartan map in the ring.** The Cartan maps of two isomorphic rings are
++intertwined by the induced isomorphisms of Grothendieck groups. -/
++theorem cartanMap_comp_finiteProjectiveModulesK0Equiv :
++    (cartanMap R).comp e.finiteProjectiveModulesK0Equiv.toAddMonoidHom =
++      e.finiteModulesK0Equiv.toAddMonoidHom.comp (cartanMap S) := by
++  apply ExactK0.hom_ext
++  rintro ⟨M, hM⟩
++  simp only [AddMonoidHom.comp_apply, AddEquiv.coe_toAddMonoidHom,
++    finiteProjectiveModulesK0Equiv_of, cartanMap_of S hM, finiteModulesK0Equiv_of]
++  rw [cartanMap_of R (e.finiteProjectiveModulesEquivalence.functor.obj ⟨M, hM⟩).property]
++  exact congrArg ExactK0.of (FullSubcategory.ext (by simp))
++
++/-- Pointwise form of `RingEquiv.cartanMap_comp_finiteProjectiveModulesK0Equiv`: applying the
++Cartan map of `R` after transporting a class from `K₀(proj S)` along `e` agrees with transporting
++its image under the Cartan map of `S` from `G₀(mod S)` along `e`. -/
++@[simp]
++theorem cartanMap_finiteProjectiveModulesK0Equiv
++    (x : ExactK0.{u} (finiteProjectiveModulesExactStructure S)) :
++    cartanMap R (e.finiteProjectiveModulesK0Equiv x) =
++      e.finiteModulesK0Equiv (cartanMap S x) :=
++  DFunLike.congr_fun e.cartanMap_comp_finiteProjectiveModulesK0Equiv x
++
++include e in
++/-- **The resolution-theorem hypothesis is invariant under ring isomorphisms**: the Cartan map of
++`R` is bijective if and only if the Cartan map of `S` is. -/
++theorem cartanMap_bijective_iff :
++    Function.Bijective (cartanMap R) ↔ Function.Bijective (cartanMap S) := by
++  have hR : ⇑(cartanMap R) =
++      ⇑e.finiteModulesK0Equiv ∘ ⇑(cartanMap S) ∘ ⇑e.finiteProjectiveModulesK0Equiv.symm := by
++    ext x
++    simp only [Function.comp_apply, ← cartanMap_finiteProjectiveModulesK0Equiv,
++      AddEquiv.apply_symm_apply]
++  have hS : ⇑(cartanMap S) =
++      ⇑e.finiteModulesK0Equiv.symm ∘ ⇑(cartanMap R) ∘ ⇑e.finiteProjectiveModulesK0Equiv := by
++    ext x
++    simp only [Function.comp_apply, cartanMap_finiteProjectiveModulesK0Equiv,
++      AddEquiv.symm_apply_apply]
++  constructor
++  · intro h
++    rw [hS]
++    exact e.finiteModulesK0Equiv.symm.bijective.comp
++      (h.comp e.finiteProjectiveModulesK0Equiv.bijective)
++  · intro h
++    rw [hR]
++    exact e.finiteModulesK0Equiv.bijective.comp
++      (h.comp e.finiteProjectiveModulesK0Equiv.symm.bijective)
++
++end RingEquiv
+diff --git a/TauCeti/Algebra/Category/ModuleCat/RestrictScalars.lean b/TauCeti/Algebra/Category/ModuleCat/RestrictScalars.lean
+new file mode 100644
+index 0000000000..ff2f793701
+--- /dev/null
++++ b/TauCeti/Algebra/Category/ModuleCat/RestrictScalars.lean
+@@ -0,0 +1,102 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.Algebra.Category.FGModuleCat.Basic
++public import Mathlib.Algebra.Category.ModuleCat.ChangeOfRings
++public import Mathlib.Algebra.Category.ModuleCat.Projective
++public import Mathlib.RingTheory.Finiteness.Basic
++
++/-!
++# Finite generation and projectivity under restriction of scalars
++
++Restriction of scalars along a ring homomorphism `f : R →+* S` keeps the underlying abelian
++group of a module and only changes which ring acts on it. This file records when the two
++finiteness properties defining `K₀(proj R)` and `G₀(mod R)` survive it.
++
++* Along a **surjective** ring homomorphism, finite generation is preserved and reflected: every
++  scalar of `S` is the image of a scalar of `R`, so the `S`-span and the `R`-span of a set
++  coincide.
++* Along a ring **isomorphism**, projectivity is preserved and reflected: the identity of the
++  module is then a semilinear equivalence between the two module structures.
++
++The API is dot notation on the ring homomorphism, respectively the ring isomorphism: use
++`f.finite_restrictScalars_iff hf M` and `e.projective_restrictScalars_iff M`.
++
++## Main definitions
++
++* `RingHom.restrictScalarsSemilinearMap`: the identity of a module, as a semilinear map from its
++  restriction of scalars.
++
++## Main results
++
++* `RingHom.finite_restrictScalars_iff` and `RingHom.isFG_restrictScalars_iff`: finite generation
++  is invariant under restriction of scalars along a surjective ring homomorphism.
++* `RingEquiv.projective_restrictScalars_iff`: projectivity is invariant under restriction of
++  scalars along a ring isomorphism.
++-/
++
++public section
++
++open CategoryTheory
++
++universe v u₁ u₂
++
++variable {R : Type u₁} {S : Type u₂} [Ring R] [Ring S]
++
++namespace RingHom
++
++/-- The identity map of an `S`-module `M`, as an `f`-semilinear map from `M` with scalars
++restricted along `f : R →+* S` to `M` itself. -/
++def restrictScalarsSemilinearMap (f : R →+* S) (M : ModuleCat.{v} S) :
++    (ModuleCat.restrictScalars f).obj M →ₛₗ[f] M where
++  toFun m := m
++  map_add' _ _ := rfl
++  map_smul' r m := ModuleCat.restrictScalars.smul_def f r m
++
++@[simp]
++theorem restrictScalarsSemilinearMap_apply (f : R →+* S) (M : ModuleCat.{v} S)
++    (m : (ModuleCat.restrictScalars f).obj M) :
++    f.restrictScalarsSemilinearMap M m = m :=
++  (rfl)
++
++/-- **Finite generation along a surjective ring homomorphism.** Restricting scalars along a
++surjective ring homomorphism preserves and reflects finite generation: every scalar of `S` is the
++image of a scalar of `R`, so the two spans of a set agree. -/
++theorem finite_restrictScalars_iff (f : R →+* S) (hf : Function.Surjective f)
++    (M : ModuleCat.{v} S) :
++    Module.Finite R ((ModuleCat.restrictScalars f).obj M) ↔ Module.Finite S M :=
++  haveI : RingHomSurjective f := ⟨hf⟩
++  LinearMap.finite_iff_of_bijective (f.restrictScalarsSemilinearMap M)
++    Function.bijective_id
++
++/-- Restricting scalars along a surjective ring homomorphism preserves and reflects the object
++property of being finitely generated. -/
++theorem isFG_restrictScalars_iff (f : R →+* S) (hf : Function.Surjective f)
++    (M : ModuleCat.{v} S) :
++    ModuleCat.isFG R ((ModuleCat.restrictScalars f).obj M) ↔ ModuleCat.isFG S M := by
++  rw [ModuleCat.isFG_iff, ModuleCat.isFG_iff, f.finite_restrictScalars_iff hf]
++
++end RingHom
++
++namespace RingEquiv
++
++/-- **Projectivity along a ring isomorphism.** Restricting scalars along a ring isomorphism
++preserves and reflects projectivity: the identity is a semilinear equivalence between the two
++module structures, and projectivity transports along semilinear equivalences. -/
++theorem projective_restrictScalars_iff (e : R ≃+* S) (M : ModuleCat.{v} S) :
++    Module.Projective R ((ModuleCat.restrictScalars e.toRingHom).obj M) ↔
++      Module.Projective S M := by
++  have : RingHomInvPair e.toRingHom e.symm.toRingHom := RingHomInvPair.of_ringEquiv e
++  have : RingHomInvPair e.symm.toRingHom e.toRingHom := RingHomInvPair.of_ringEquiv_symm e
++  let φ : (ModuleCat.restrictScalars e.toRingHom).obj M ≃ₛₗ[e.toRingHom] M :=
++    { e.toRingHom.restrictScalarsSemilinearMap M with
++      invFun := fun m ↦ m
++      left_inv := fun _ ↦ rfl
++      right_inv := fun _ ↦ rfl }
++  exact ⟨fun _ ↦ Module.Projective.of_equiv φ, fun _ ↦ Module.Projective.of_equiv φ.symm⟩
++
++end RingEquiv
+diff --git a/TauCeti/Algebra/Homology/EulerCharacteristic/ExtEuler/ModuleResolution.lean b/TauCeti/Algebra/Homology/EulerCharacteristic/ExtEuler/ModuleResolution.lean
+index 2840132d9b..9003553fed 100644
+--- a/TauCeti/Algebra/Homology/EulerCharacteristic/ExtEuler/ModuleResolution.lean
++++ b/TauCeti/Algebra/Homology/EulerCharacteristic/ExtEuler/ModuleResolution.lean
+@@ -8,7 +8,7 @@ module
+ public import Mathlib.Algebra.Category.ModuleCat.Algebra
+ public import Mathlib.Algebra.Category.ModuleCat.Ext.HasExt
+ public import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
+-public import TauCeti.Algebra.Category.ModuleCat.CartanMap
++public import TauCeti.Algebra.Category.ModuleCat.CartanMap.Basic
+ public import TauCeti.Algebra.Homology.EulerCharacteristic.ExtEuler.Resolution
+ 
+ /-!
+diff --git a/TauCeti/CategoryTheory/ObjectProperty.lean b/TauCeti/CategoryTheory/ObjectProperty.lean
+index b8ec5b36fd..9516cecb4d 100644
+--- a/TauCeti/CategoryTheory/ObjectProperty.lean
++++ b/TauCeti/CategoryTheory/ObjectProperty.lean
+@@ -40,6 +40,9 @@ standard functors between full subcategories.
+ * `CategoryTheory.Equivalence.congrFullSubcategory_functor_additive` and
+   `CategoryTheory.Equivalence.congrFullSubcategory_inverse_additive`: an additive equivalence
+   restricts to an additive equivalence between corresponding full subcategories.
++* `CategoryTheory.Equivalence.congrFullSubcategory_functor_comp_ι` and
++  `CategoryTheory.Equivalence.congrFullSubcategory_inverse_comp_ι`: the restricted functors,
++  followed by the inclusions, are the inclusions followed by the original functors.
+ -/
+ 
+ public section
+@@ -140,6 +143,30 @@ theorem congrFullSubcategory_inverse_eq_lift
+         exact Q.prop_of_iso (e.counitIso.app Y).symm hY) :=
+   rfl
+ 
++/-- The forward functor on corresponding full subcategories, followed by the inclusion, is the
++inclusion followed by the original functor. -/
++theorem congrFullSubcategory_functor_comp_ι
++    {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
++    {P : ObjectProperty C} {Q : ObjectProperty D} [Q.IsClosedUnderIsomorphisms]
++    (e : C ≌ D) (h : Q.inverseImage e.functor = P) :
++    (e.congrFullSubcategory h).functor ⋙ Q.ι = P.ι ⋙ e.functor := by
++  rw [congrFullSubcategory_functor_eq_lift]
++  exact Functor.ext (fun _ ↦ rfl) fun _ _ _ ↦ by
++    simp only [Functor.comp_map, ObjectProperty.ι_obj_lift_map, eqToHom_refl, Category.id_comp,
++      Category.comp_id]
++
++/-- The inverse functor on corresponding full subcategories, followed by the inclusion, is the
++inclusion followed by the original inverse. -/
++theorem congrFullSubcategory_inverse_comp_ι
++    {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
++    {P : ObjectProperty C} {Q : ObjectProperty D} [Q.IsClosedUnderIsomorphisms]
++    (e : C ≌ D) (h : Q.inverseImage e.functor = P) :
++    (e.congrFullSubcategory h).inverse ⋙ P.ι = Q.ι ⋙ e.inverse := by
++  rw [congrFullSubcategory_inverse_eq_lift]
++  exact Functor.ext (fun _ ↦ rfl) fun _ _ _ ↦ by
++    simp only [Functor.comp_map, ObjectProperty.ι_obj_lift_map, eqToHom_refl, Category.id_comp,
++      Category.comp_id]
++
+ /-- The functor of an equivalence restricted to corresponding full subcategories is additive. -/
+ instance congrFullSubcategory_functor_additive
+     {C : Type u₁} [Category.{v₁} C] [Preadditive C]
+diff --git a/TauCeti/RepresentationTheory/GrothendieckGroup/ProjectiveBasis.lean b/TauCeti/RepresentationTheory/GrothendieckGroup/ProjectiveBasis.lean
+index a23e10e492..0548410b9b 100644
+--- a/TauCeti/RepresentationTheory/GrothendieckGroup/ProjectiveBasis.lean
++++ b/TauCeti/RepresentationTheory/GrothendieckGroup/ProjectiveBasis.lean
+@@ -9,7 +9,7 @@ public import Mathlib.LinearAlgebra.Basis.Basic
+ public import Mathlib.RingTheory.HopkinsLevitzki
+ public import Mathlib.RingTheory.Length
+ public import Mathlib.RingTheory.LocalRing.Module
+-public import TauCeti.Algebra.Category.ModuleCat.CartanMap
++public import TauCeti.Algebra.Category.ModuleCat.CartanMap.Basic
+ public import TauCeti.RingTheory.KrullSchmidt.Multiplicity
+ 
+ /-!
+diff --git a/TauCeti/RepresentationTheory/GrothendieckGroup/SimpleBasis.lean b/TauCeti/RepresentationTheory/GrothendieckGroup/SimpleBasis.lean
+index e3dc450083..59d515a32f 100644
+--- a/TauCeti/RepresentationTheory/GrothendieckGroup/SimpleBasis.lean
++++ b/TauCeti/RepresentationTheory/GrothendieckGroup/SimpleBasis.lean
+@@ -7,7 +7,7 @@ module
+ 
+ public import Mathlib.LinearAlgebra.Basis.Basic
+ public import Mathlib.RingTheory.HopkinsLevitzki
+-public import TauCeti.Algebra.Category.ModuleCat.CartanMap
++public import TauCeti.Algebra.Category.ModuleCat.CartanMap.Basic
+ public import TauCeti.RingTheory.CompositionSeries.Additivity
+ 
+ /-!

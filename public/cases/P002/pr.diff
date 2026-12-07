@@ -1,0 +1,269 @@
+feat(Analysis/Contour): the Dixon function is entire (#861)
+
+* feat(Analysis/Contour): the Dixon function is entire
+
+Add `differentiable_dixonFunction`: for `f` differentiable on an open set `U`
+and a closed, piecewise-`C¹` curve `γ` that lies in `U` and is null-homologous
+there, Dixon's glued function `dixonFunction f U γ a b` is complex-differentiable
+on all of `ℂ`.
+
+On `U` it agrees with the holomorphic `dixonH1` (`differentiableOn_dixonH1`,
+#859); off `U` — hence off the curve — with the holomorphic `dixonH2`
+(`differentiableAt_dixonH2`, #857). The pieces match across `∂U`: at an
+off-curve `w ∉ U` null-homology gives `windingNumber γ a b w = 0`, and the
+winding number is locally constant off the closed curve
+(`isLocallyConstant_windingNumber_of_closed`, #854), so it stays `0` on a ball
+about `w`, where the `h₁ = h₂ - 2πi·(winding)·f` identity
+(`dixonH1_eq_dixonH2_sub_windingNumber_mul_f`, #855) collapses to `h₁ = h₂`.
+
+The winding-vanishes-on-a-ball step is discharged in full (no oracle
+hypothesis): the off-curve set is open, so the subtype-open constancy set pushes
+forward along the open inclusion to a `ℂ`-ball.
+
+This is the analyticity input to the Liouville step of Dixon's proof of the
+homology form of Cauchy's theorem. Adapted from `dixonFunction_differentiable`
+in AINTLIB `DixonDiff.lean`, restated for a raw `γ : ℝ → ℂ` on an oriented
+interval.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+* docs(Contour): state exact curve regularity for differentiable_dixonFunction
+
+Replace the "piecewise C¹" / "C¹-off-a-countable-set" descriptions in the module
+and theorem docstrings with the exact hypotheses: continuous on the interval,
+differentiable off a countable subset, with interval-integrable derivative. The
+theorem never assumes continuity of the derivative, so the old wording overclaimed
+the required regularity.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+* refactor(Contour): reuse the shared index-integrand integrability lemma
+
+Drop the local `base_integrand_intervalIntegrable` and call the shared
+`intervalIntegrable_inv_sub_mul_deriv` (now in `WindingNumber`, #864) to discharge the
+`h_base_int` hypothesis of the `h₁ = h₂ - 2πi·n·f` identity.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+* refactor(Contour): split Dixon gluing core from null-homology discharge
+
+Address the generality and placement review findings on the entire-function
+lemma:
+
+- Split `differentiable_dixonFunction` into the general gluing core
+  `differentiable_dixonFunction_of_windingNumber_zero_near`, whose only
+  point hypothesis is that the winding number vanishes on a ball off the
+  curve around every point outside `U`, and the null-homologous closed-curve
+  specialization that discharges it. The gluing proof no longer carries
+  `hclosed`, `hP`, `hγ_diff`, `h_null`.
+- Move `exists_ball_windingNumber_zero` — a corollary of local constancy —
+  to `WindingLocallyConstant.lean`, public, beside
+  `isLocallyConstant_windingNumber_of_closed`, and use it from
+  `DixonFunctionDiff` to build the specialization.
+- Drop the now-unused `CurveDistance` import from `DixonFunctionDiff`.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+* docs(Contour): list exists_ball_windingNumber_zero in Main results
+
+The gluing-core split moved `exists_ball_windingNumber_zero` into
+`WindingLocallyConstant.lean` as a public theorem but left the module
+docstring's `## Main results` listing only `isLocallyConstant_windingNumber_of_closed`.
+Add a bullet for the new public result and note it in the opening paragraph.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+* refactor(Contour): make the Dixon gluing core private
+
+Address the api-design finding's first point: the general gluing theorem
+`differentiable_dixonFunction_of_windingNumber_zero_near` is proof scaffolding
+with no external consumer, so make it `private`. The generality-required split
+(minimal-hypothesis gluing core + null-homologous specialization) is preserved
+internally; only the roadmap-facing `differentiable_dixonFunction` stays public.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+---------
+
+Co-authored-by: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+
+diff --git a/TauCeti/Analysis/Contour/DixonFunctionDiff.lean b/TauCeti/Analysis/Contour/DixonFunctionDiff.lean
+new file mode 100644
+index 0000000000..f683fd1ebb
+--- /dev/null
++++ b/TauCeti/Analysis/Contour/DixonFunctionDiff.lean
+@@ -0,0 +1,113 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: Chris Birkbeck
++-/
++module
++
++public import TauCeti.Analysis.Contour.DixonDef
++import TauCeti.Analysis.Contour.DixonH1Diff
++import TauCeti.Analysis.Contour.DixonH2Diff
++import TauCeti.Analysis.Contour.WindingLocallyConstant
++
++/-!
++# The Dixon function is entire
++
++Dixon's glued function `dixonFunction f U γ a b` — equal to `dixonH1` on `U` and `dixonH2` off `U`
++— is complex-differentiable on all of `ℂ` when `f` is holomorphic on the open set `U` and the
++curve `γ` lives in `U`, is null-homologous there, is closed, and is differentiable off a countable
++set with interval-integrable derivative. On `U`
++it agrees with the holomorphic `dixonH1`; off `U` (hence off the curve) it agrees with the
++holomorphic `dixonH2`, and the two pieces match across `∂U` because the winding number vanishes
++there, so the `h₁`/`h₂` identity collapses.
++
++## Main results
++
++* `TauCeti.Contour.differentiable_dixonFunction` — `dixonFunction f U γ a b` is entire for a
++  null-homologous closed curve. It is built from a private gluing core that takes the off-`U`
++  winding-vanishing hypothesis directly, which the null-homologous case then discharges.
++
++This is the analyticity input to the Liouville step of Dixon's proof of the homology form of
++Cauchy's theorem (`homologyCauchyTheorem`, `TauCetiRoadmap/ContourIntegration/Suggested.lean`).
++
++## Provenance
++
++Adapted from `dixonFunction_differentiable` in `DixonDiff.lean` of the AINTLIB `LeanModularForms`
++development, restated for a raw `γ : ℝ → ℂ` on an oriented interval. See J. D. Dixon, *A brief proof
++of Cauchy's integral theorem* (1971).
++-/
++
++public section
++
++open Complex MeasureTheory Set
++
++open scoped Real Interval Topology
++
++namespace TauCeti.Contour
++
++section
++
++variable {f : ℂ → ℂ} {U : Set ℂ} {γ : ℝ → ℂ} {a b : ℝ} {P : Set ℝ} {w : ℂ}
++
++/-- The Cauchy-type integrand `f (γ ·) / (γ · - w) · deriv γ` is interval-integrable for `w` off the
++curve: a continuous factor (using `f` continuous on `U ⊇ γ`) times the integrable derivative. -/
++private theorem cauchy_integrand_intervalIntegrable (hf : DifferentiableOn ℂ f U)
++    (hγ_cont : ContinuousOn γ (uIcc a b)) (hγU : ∀ t ∈ uIcc a b, γ t ∈ U)
++    (hderiv_int : IntervalIntegrable (fun t ↦ deriv γ t) volume a b)
++    (hoff : ∀ t ∈ uIcc a b, γ t ≠ w) :
++    IntervalIntegrable (fun t ↦ f (γ t) / (γ t - w) * deriv γ t) volume a b :=
++  hderiv_int.continuousOn_mul (((hf.continuousOn.comp hγ_cont hγU).div
++    (hγ_cont.sub continuousOn_const) fun t ht ↦ sub_ne_zero.mpr (hoff t ht)))
++
++/-- **Analytic gluing of the Dixon function.** If `f` is differentiable on the open set `U`, the
++curve `γ` is continuous on `uIcc a b` with image in `U` and interval-integrable derivative, and
++around every point `w ∉ U` the winding number vanishes on an entire ball that stays off the curve,
++then `dixonFunction f U γ a b` is complex-differentiable on all of `ℂ`. On `U` it agrees with the
++holomorphic `dixonH1`; off `U` (hence off the curve) it agrees with the holomorphic `dixonH2`, and
++the two pieces match across `∂U` because the local winding hypothesis collapses the `h₁`/`h₂`
++identity. This is the gluing core; `differentiable_dixonFunction` discharges the local hypothesis
++for a null-homologous closed curve. -/
++private theorem differentiable_dixonFunction_of_windingNumber_zero_near (hU : IsOpen U)
++    (hf : DifferentiableOn ℂ f U) (hγ_cont : ContinuousOn γ (uIcc a b))
++    (hγU : ∀ t ∈ uIcc a b, γ t ∈ U)
++    (hderiv_int : IntervalIntegrable (fun t ↦ deriv γ t) volume a b)
++    (h_local : ∀ w ∉ U, ∃ ε > 0, ∀ w' ∈ Metric.ball w ε,
++      (∀ t ∈ uIcc a b, γ t ≠ w') ∧ windingNumber γ a b w' = 0) :
++    Differentiable ℂ (dixonFunction f U γ a b) := by
++  intro w
++  by_cases hw : w ∈ U
++  · refine ((differentiableOn_dixonH1 hU hf hγ_cont hγU hderiv_int).differentiableAt
++      (hU.mem_nhds hw)).congr_of_eventuallyEq ?_
++    filter_upwards [hU.mem_nhds hw] with w' hw' using dixonFunction_eq_dixonH1 hw'
++  · have hoff : ∀ t ∈ uIcc a b, γ t ≠ w := fun t ht heq ↦ hw (heq ▸ hγU t ht)
++    obtain ⟨ε, hε_pos, h_ball⟩ := h_local w hw
++    refine (differentiableAt_dixonH2 hγ_cont hoff
++      (cauchy_integrand_intervalIntegrable hf hγ_cont hγU hderiv_int hoff)).congr_of_eventuallyEq ?_
++    filter_upwards [Metric.ball_mem_nhds w hε_pos] with w' hw'
++    obtain ⟨hoff', hwz'⟩ := h_ball w' hw'
++    by_cases hw'U : w' ∈ U
++    · rw [dixonFunction_eq_dixonH1 hw'U, dixonH1_eq_dixonH2_sub_windingNumber_mul_f hγ_cont hoff'
++        (cauchy_integrand_intervalIntegrable hf hγ_cont hγU hderiv_int hoff')
++        (intervalIntegrable_inv_sub_mul_deriv hγ_cont hoff' hderiv_int), hwz']
++      ring
++    · rw [dixonFunction_eq_dixonH2 hw'U]
++
++/-- **The Dixon function is entire.** For `f` differentiable on the open set `U`, a closed curve `γ`
++that is continuous on `uIcc a b`, differentiable off a countable subset, with interval-integrable
++derivative, image in `U`, and null-homologous in `U`, the glued function `dixonFunction f U γ a b`
++is complex-differentiable on all of `ℂ`. This specialises
++`differentiable_dixonFunction_of_windingNumber_zero_near`, discharging its local winding hypothesis
++via `exists_ball_windingNumber_zero`. -/
++theorem differentiable_dixonFunction (hU : IsOpen U) (hf : DifferentiableOn ℂ f U)
++    (hγ_cont : ContinuousOn γ (uIcc a b)) (hγU : ∀ t ∈ uIcc a b, γ t ∈ U)
++    (hderiv_int : IntervalIntegrable (fun t ↦ deriv γ t) volume a b) (hclosed : γ a = γ b)
++    (hP : P.Countable) (hγ_diff : ∀ t ∈ Ioo (min a b) (max a b) \ P, DifferentiableAt ℝ γ t)
++    (h_null : IsNullHomologous γ a b U) :
++    Differentiable ℂ (dixonFunction f U γ a b) :=
++  differentiable_dixonFunction_of_windingNumber_zero_near hU hf hγ_cont hγU hderiv_int
++    fun w hw ↦ exists_ball_windingNumber_zero hclosed hP hγ_cont hγ_diff hderiv_int
++      (fun t ht heq ↦ hw (heq ▸ hγU t ht)) ((isNullHomologous_iff.mp h_null) w hw)
++
++end
++
++end TauCeti.Contour
+diff --git a/TauCeti/Analysis/Contour/WindingLocallyConstant.lean b/TauCeti/Analysis/Contour/WindingLocallyConstant.lean
+index 01a6f1e241..12476f782f 100644
+--- a/TauCeti/Analysis/Contour/WindingLocallyConstant.lean
++++ b/TauCeti/Analysis/Contour/WindingLocallyConstant.lean
+@@ -18,12 +18,16 @@ For a closed curve `γ` (so `γ a = γ b`) that is continuous on `Set.uIcc a b`,
+ countable set, with interval-integrable derivative, the generalized winding number
+ `fun w ↦ windingNumber γ a b w`, viewed as a function on the points off the curve, is locally
+ constant (`isLocallyConstant_windingNumber_of_closed`). It is the ingredient Dixon's argument uses
+-for the homology form of Cauchy's theorem (roadmap `homologyCauchyTheorem`).
++for the homology form of Cauchy's theorem (roadmap `homologyCauchyTheorem`). As a corollary,
++`exists_ball_windingNumber_zero` packages the local matching data Dixon needs: around an off-curve
++point where the winding number vanishes, it vanishes on a whole ball that stays off the curve.
+ 
+ ## Main results
+ 
+ * `TauCeti.Contour.isLocallyConstant_windingNumber_of_closed` — the winding number is locally
+   constant on the complement of a closed curve.
++* `TauCeti.Contour.exists_ball_windingNumber_zero` — around an off-curve point where the winding
++  number vanishes, it vanishes on a whole ball that stays off the curve.
+ 
+ ## Provenance
+ 
+@@ -94,4 +98,38 @@ theorem isLocallyConstant_windingNumber_of_closed {γ : ℝ → ℂ} {a b : ℝ}
+       (𝓝 ⟨w₀, hw₀⟩) (𝓝 w₀) := continuous_subtype_val.continuousAt
+   exact hval.eventually hball
+ 
++/-- **The winding number vanishes on a ball around an off-curve null point.** For a closed curve
++`γ` (differentiable off a countable set, continuous on `uIcc a b`, with interval-integrable
++derivative), if the winding number about an off-curve point `w` is `0`, then it is `0` throughout a
++ball around `w` that stays off the curve. This is the local matching input for Dixon's argument: the
++off-curve set is open, so the subtype-open set on which local constancy pins the winding number to
++`0` pushes forward, along the open inclusion `Subtype.val`, to a `ℂ`-ball. -/
++theorem exists_ball_windingNumber_zero {γ : ℝ → ℂ} {w : ℂ} {a b : ℝ} {P : Set ℝ}
++    (hclosed : γ a = γ b) (hP : P.Countable) (hγ_cont : ContinuousOn γ (uIcc a b))
++    (hγ_diff : ∀ t ∈ Ioo (min a b) (max a b) \ P, DifferentiableAt ℝ γ t)
++    (hderiv_int : IntervalIntegrable (fun t ↦ deriv γ t) volume a b)
++    (hoff : ∀ t ∈ uIcc a b, γ t ≠ w) (hw_zero : windingNumber γ a b w = 0) :
++    ∃ ε > 0, ∀ w' ∈ Metric.ball w ε,
++      (∀ t ∈ uIcc a b, γ t ≠ w') ∧ windingNumber γ a b w' = 0 := by
++  obtain ⟨ε₁, hε₁, h_dist⟩ := exists_ball_dist_curve_lower_bound hγ_cont hoff
++  -- The off-curve set is open: it is the complement of the compact curve image.
++  have hSopen : IsOpen {z : ℂ | ∀ t ∈ uIcc a b, γ t ≠ z} := by
++    have hset : {z : ℂ | ∀ t ∈ uIcc a b, γ t ≠ z} = (γ '' uIcc a b)ᶜ := by
++      ext z
++      simp only [Set.mem_setOf_eq, Set.mem_compl_iff, Set.mem_image, not_exists, not_and, ne_eq]
++    rw [hset]
++    exact (isCompact_uIcc.image_of_continuousOn hγ_cont).isClosed.isOpen_compl
++  -- The winding number is locally constant off the curve, so it is `0` on a subtype-open set
++  -- around `w`; push that set forward along the open inclusion to a `ℂ`-ball.
++  have hlc := isLocallyConstant_windingNumber_of_closed hclosed hP hγ_cont hγ_diff hderiv_int
++  obtain ⟨V, hV_open, hwV, hV_const⟩ := hlc.exists_open ⟨w, hoff⟩
++  have hVℂ : IsOpen (Subtype.val '' V) := hSopen.isOpenMap_subtype_val V hV_open
++  obtain ⟨ε₂, hε₂, hball₂⟩ := Metric.isOpen_iff.mp hVℂ w ⟨⟨w, hoff⟩, hwV, rfl⟩
++  refine ⟨min ε₁ ε₂, lt_min hε₁ hε₂, fun w' hw' ↦ ⟨fun t ht ↦ ?_, ?_⟩⟩
++  · exact sub_ne_zero.mp (norm_pos_iff.mp (lt_of_lt_of_le hε₁
++      (h_dist w' (Metric.ball_subset_ball (min_le_left _ _) hw') t ht)))
++  · obtain ⟨p, hpV, hpeq⟩ := hball₂ (Metric.ball_subset_ball (min_le_right _ _) hw')
++    rw [← hpeq, hV_const p hpV]
++    exact hw_zero
++
+ end TauCeti.Contour

@@ -1,0 +1,406 @@
+feat: descend derived periodic compression to the orbit functor D^b(C)/[n] ⥤ D_n(C) (#20375)
+
+This PR descends the `n`-periodic compression `D^b(C) ⥤ D_n(C)` on derived categories to the orbit functor `D^b(C)/[n] ⥤ D_n(C)`, for any abelian category `C`. The periodicity isomorphism `[k] ⋙ Δₙ ≅ Δₙ` of the homotopy-level compression `K^b(C) ⥤ K_n(C)` (for `n ∣ k`) descends along `K^b(C) ⥤ D^b(C)` to `derivedCompressionFunctorPeriodicityIso`. Taking `k = n`, Keller's universal property `OrbitCategory.lift` then gives `orbitDerivedCompressionFunctor`. `orbitDerivedCompressionFunctorFactors` shows that this functor is induced by the existing homotopy orbit functor `orbitCompressionFunctor : K^b(C)/[n] ⥤ K_n(C)`: the functor `K^b(C)/[n] ⥤ D^b(C)/[n]` induced by localization, followed by the derived orbit functor, is isomorphic to the homotopy orbit functor followed by `K_n(C) ⥤ D_n(C)`, and on components this isomorphism is `derivedCompressionFunctorFactors`.
+
+Stating that comparison needs two general facts about orbit categories, which this PR adds to `TauCeti/CategoryTheory/Shift/OrbitCategory.lean`:
+- `OrbitCategory.map F : D/[n] ⥤ D'/[n]`, the functor induced by an additive functor commuting with the shifts. It is characterized by `map_map_projection_map` and `map_map_periodicity_hom_app`, and `map_map_homOf` computes it on a homogeneous piece `f : X ⟶ Y⟦n * i⟧` as `f.map F`.
+- Two compatibilities of descent with composition. `liftCompIso` says `lift G φ ⋙ H ≅ lift (G ⋙ H) _`. `mapCompLiftIso` says `map F ⋙ lift G' φ' ≅ lift G φ` whenever `F ⋙ G' ≅ G` respects the periodicity isomorphisms.
+
+Roadmap target: `StablePeriodicCurved/README.md`, Layer 4, "The orbit category and Stai's triangulated hull". The README asks to "prove that compression `D^b(mod-Λ) → D_n(mod-Λ)` is additive and `n`-periodic, so it descends by the universal property to the orbit functor `D^b(mod-Λ)/[n] → D_n(mod-Λ)`; this descent is the definition of the orbit functor, and its restriction along the projection is compression." This PR supplies that definition. The construction needs no finite-global-dimension hypothesis, so it is stated for every abelian `C`. It builds on the merged homotopy-level orbit functor (https://github.com/TauCetiProject/TauCeti/pull/19449 "feat: periodicity of compression and the orbit functor K^b(C)/[n] ⥤ K_n(C)") and on derived compression (https://github.com/TauCetiProject/TauCeti/pull/19558 "feat: descend periodic compression to bounded derived categories"). What remains for this milestone is Stai's Lemma 3.12, full faithfulness of `orbitDerivedCompressionFunctor` for finite-dimensional algebras of finite global dimension. That argument goes through `K^b(proj-Λ)`, and `orbitDerivedCompressionFunctorFactors` is the comparison it consumes. After that come the essential-image description, `D_n(mod-Λ) ≃ K_n(proj-Λ)`, and Theorem 4.3.
+
+The descent of the periodicity isomorphism follows the existing `homotopyCompressionFunctorPeriodicityIso`, which follows Mathlib's `Functor.commShiftOfLocalization`. The mathematical sources are B. Keller, *On triangulated orbit categories*, §1, and T. Stai, *The triangulated hull of periodic complexes*, §3.3. Both are cited in the files.
+
+Roadmap: StablePeriodicCurved
+
+<!--tauceti-target:v1 {"focus":"StablePeriodicCurved","id":"orbit-derived-compression-functor"}-->
+
+🤖 Prepared with Claude Code
+
+
+
+
+diff --git a/TauCeti/Algebra/Homology/Periodic/Compression/Derived.lean b/TauCeti/Algebra/Homology/Periodic/Compression/Derived.lean
+index 16c2f4f842..41ca809fd9 100644
+--- a/TauCeti/Algebra/Homology/Periodic/Compression/Derived.lean
++++ b/TauCeti/Algebra/Homology/Periodic/Compression/Derived.lean
+@@ -7,6 +7,7 @@ module
+ 
+ public import TauCeti.Algebra.Homology.DerivedCategory.Bounded.Localization
+ public import TauCeti.Algebra.Homology.Periodic.Compression.Acyclic
++public import TauCeti.Algebra.Homology.Periodic.Compression.Periodicity
+ public import TauCeti.Algebra.Homology.Periodic.Compression.Triangulated
+ public import TauCeti.Algebra.Homology.Periodic.Derived
+ 
+@@ -23,10 +24,28 @@ bounded derived category to the `n`-periodic derived category, compatible with t
+ functors up to the natural isomorphism
+ `TauCeti.PeriodicComplex.derivedCompressionFunctorFactors`.
+ 
++Compression on derived categories is invariant under the shift by any multiple `k` of `n`
++(`TauCeti.PeriodicComplex.derivedCompressionFunctorPeriodicityIso`): the periodicity isomorphism
++of `K^b(C) ⥤ K_n(C)` descends along `K^b(C) ⥤ D^b(C)`. Taking `k = n`, Keller's universal
++property of the orbit category descends compression to the orbit functor
++`D^b(C)/[n] ⥤ D_n(C)` (`TauCeti.PeriodicComplex.orbitDerivedCompressionFunctor`), which
++restricts to compression along the projection `D^b(C) ⥤ D^b(C)/[n]`. It is induced by the orbit
++functor `K^b(C)/[n] ⥤ K_n(C)`: the induced functor `K^b(C)/[n] ⥤ D^b(C)/[n]` followed by the
++derived orbit functor is the homotopy orbit functor followed by `K_n(C) ⥤ D_n(C)`
++(`TauCeti.PeriodicComplex.orbitDerivedCompressionFunctorFactors`). No hypothesis on `C` beyond
++abelianity is needed for these constructions. Stai proves that the derived orbit functor is fully
++faithful when `C` is the category of finitely generated modules over a finite-dimensional algebra
++of finite global dimension.
++
+ ## References
+ 
++* B. Keller, *On triangulated orbit categories*, Documenta Mathematica **10** (2005),
++  551–581, Section 1.
+ * T. Stai, *The triangulated hull of periodic complexes*, Mathematical Research Letters **25**
+   (2018), 199–236, Section 3.3.
++* `derivedCompressionFunctorPeriodicityIso` is descended along the localization functor like
++  `TauCeti.PeriodicComplex.homotopyCompressionFunctorPeriodicityIso`
++  (`TauCeti.Algebra.Homology.Periodic.Compression.Periodicity`).
+ -/
+ 
+ public section
+@@ -115,4 +134,101 @@ instance : NatTrans.CommShift (derivedCompressionFunctorFactors (C := C) n).hom
+ instance : (derivedCompressionFunctor (C := C) n).IsTriangulated :=
+   Functor.isTriangulated_of_precomp_iso (derivedCompressionFunctorFactors n)
+ 
++section Periodicity
++
++variable (k : ℤ) (hk : (k : ZMod n) = 0)
++
++open TauCeti.DerivedCategory.Bounded in
++/-- The compression functor `D^b(C) ⥤ D_n(C)` is invariant under the shift by a multiple `k` of
++`n`. It is induced, along the localization functor `K^b(C) ⥤ D^b(C)`, by the periodicity
++isomorphism of the compression functor `K^b(C) ⥤ K_n(C)`. -/
++noncomputable def derivedCompressionFunctorPeriodicityIso :
++    CategoryTheory.shiftFunctor (_root_.DerivedCategory.Bounded C) k ⋙ derivedCompressionFunctor n ≅
++      derivedCompressionFunctor n :=
++  Localization.liftNatIso (Qh C) (HomotopyCategory.Bounded.quasiIso C)
++    (Qh C ⋙ CategoryTheory.shiftFunctor _ k ⋙ derivedCompressionFunctor n)
++    (Qh C ⋙ derivedCompressionFunctor n) _ _
++    ((Functor.associator _ _ _).symm ≪≫
++      Functor.isoWhiskerRight ((Qh C).commShiftIso k).symm _ ≪≫
++      Functor.associator _ _ _ ≪≫
++      Functor.isoWhiskerLeft _ (derivedCompressionFunctorFactors n) ≪≫
++      (Functor.associator _ _ _).symm ≪≫
++      Functor.isoWhiskerRight (homotopyCompressionFunctorPeriodicityIso n k hk) _ ≪≫
++      (derivedCompressionFunctorFactors n).symm)
++
++open TauCeti.DerivedCategory.Bounded in
++/-- On the image of a bounded homotopy class, the periodicity isomorphism of `D^b(C) ⥤ D_n(C)`
++is the image of the periodicity isomorphism of `K^b(C) ⥤ K_n(C)`, conjugated by the
++identifications `derivedCompressionFunctorFactors` of the two compressions. -/
++@[simp]
++lemma derivedCompressionFunctorPeriodicityIso_hom_app_Qh_obj (K : HomotopyCategory.Bounded C) :
++    (derivedCompressionFunctorPeriodicityIso n k hk).hom.app ((Qh C).obj K) =
++      (derivedCompressionFunctor n).map (((Qh C).commShiftIso k).inv.app K) ≫
++        (derivedCompressionFunctorFactors n).hom.app (K⟦k⟧) ≫
++          (DerivedCategory.Qh C n).map
++            ((homotopyCompressionFunctorPeriodicityIso n k hk).hom.app K) ≫
++            (derivedCompressionFunctorFactors n).inv.app K := by
++  simp [derivedCompressionFunctorPeriodicityIso]
++
++open TauCeti.DerivedCategory.Bounded in
++/-- On the image of a bounded homotopy class, the inverse of the periodicity isomorphism of
++`D^b(C) ⥤ D_n(C)` is the image of the inverse periodicity isomorphism of `K^b(C) ⥤ K_n(C)`,
++conjugated by the identifications `derivedCompressionFunctorFactors` of the two compressions. -/
++@[simp]
++lemma derivedCompressionFunctorPeriodicityIso_inv_app_Qh_obj (K : HomotopyCategory.Bounded C) :
++    (derivedCompressionFunctorPeriodicityIso n k hk).inv.app ((Qh C).obj K) =
++      (derivedCompressionFunctorFactors n).hom.app K ≫
++        (DerivedCategory.Qh C n).map
++          ((homotopyCompressionFunctorPeriodicityIso n k hk).inv.app K) ≫
++          (derivedCompressionFunctorFactors n).inv.app (K⟦k⟧) ≫
++            (derivedCompressionFunctor n).map (((Qh C).commShiftIso k).hom.app K) := by
++  simp [derivedCompressionFunctorPeriodicityIso]
++
++/-- The orbit functor `D^b(C)/[n] ⥤ D_n(C)`: the descent of the compression functor
++`D^b(C) ⥤ D_n(C)` to the orbit category, along its periodicity isomorphism for the shift by `n`.
++It restricts to compression along the projection `D^b(C) ⥤ D^b(C)/[n]`
++(`TauCeti.OrbitCategory.projectionCompLift`). -/
++noncomputable abbrev orbitDerivedCompressionFunctor :
++    OrbitCategory (_root_.DerivedCategory.Bounded C) n ⥤ DerivedCategory C n :=
++  OrbitCategory.lift (derivedCompressionFunctor n)
++    (derivedCompressionFunctorPeriodicityIso n n (by simp))
++
++open TauCeti.DerivedCategory.Bounded in
++/-- The orbit functor `D^b(C)/[n] ⥤ D_n(C)` is induced by the orbit functor
++`K^b(C)/[n] ⥤ K_n(C)`: the functor `K^b(C)/[n] ⥤ D^b(C)/[n]` induced by the localization
++`K^b(C) ⥤ D^b(C)`, followed by the derived orbit functor, is the homotopy orbit functor followed
++by the localization `K_n(C) ⥤ D_n(C)`. On components it is `derivedCompressionFunctorFactors`. -/
++noncomputable def orbitDerivedCompressionFunctorFactors :
++    OrbitCategory.map (Qh C) ⋙ orbitDerivedCompressionFunctor (C := C) n ≅
++      orbitCompressionFunctor n ⋙ DerivedCategory.Qh C n :=
++  OrbitCategory.mapCompLiftIso (Qh C) (derivedCompressionFunctorFactors n) (fun K ↦ by
++    simp [← Functor.map_comp_assoc]) ≪≫
++    (OrbitCategory.liftCompIso _ _ _).symm
++
++/-- The component of `orbitDerivedCompressionFunctorFactors` at a bounded homotopy class is the
++component of `derivedCompressionFunctorFactors`. -/
++@[simp]
++lemma orbitDerivedCompressionFunctorFactors_hom_app (K : HomotopyCategory.Bounded C) :
++    (orbitDerivedCompressionFunctorFactors (C := C) n).hom.app ⟨K⟩ =
++      (derivedCompressionFunctorFactors n).hom.app K := by
++  simp only [orbitDerivedCompressionFunctorFactors, Iso.trans_hom, Iso.symm_hom, NatTrans.comp_app,
++    OrbitCategory.mapCompLiftIso_hom_app, OrbitCategory.liftCompIso_inv_app]
++  -- The identity component is typed at the objects of the descents along `map (Qh C)`, which are
++  -- those of `Qh C` only after unfolding `map` and `lift`, so `simp` cannot cancel it.
++  exact Category.comp_id _
++
++/-- The inverse component of `orbitDerivedCompressionFunctorFactors` at a bounded homotopy class
++is the inverse component of `derivedCompressionFunctorFactors`. -/
++@[simp]
++lemma orbitDerivedCompressionFunctorFactors_inv_app (K : HomotopyCategory.Bounded C) :
++    (orbitDerivedCompressionFunctorFactors (C := C) n).inv.app ⟨K⟩ =
++      (derivedCompressionFunctorFactors n).inv.app K := by
++  simp only [orbitDerivedCompressionFunctorFactors, Iso.trans_inv, Iso.symm_inv, NatTrans.comp_app,
++    OrbitCategory.mapCompLiftIso_inv_app, OrbitCategory.liftCompIso_hom_app]
++  -- The identity component is typed at the objects of the descents along `map (Qh C)`, which are
++  -- those of `Qh C` only after unfolding `map` and `lift`, so `simp` cannot cancel it.
++  exact Category.id_comp _
++
++end Periodicity
++
+ end TauCeti.PeriodicComplex
+diff --git a/TauCeti/CategoryTheory/Shift/OrbitCategory.lean b/TauCeti/CategoryTheory/Shift/OrbitCategory.lean
+index 19d997054a..8e4121d6f1 100644
+--- a/TauCeti/CategoryTheory/Shift/OrbitCategory.lean
++++ b/TauCeti/CategoryTheory/Shift/OrbitCategory.lean
+@@ -36,6 +36,13 @@ which sends a homogeneous piece `f : X ⟶ Y⟦n * i⟧` to `G.map f` followed b
+ projection and carries the periodicity isomorphism of the projection to `φ`, and every additive
+ functor with these two properties is isomorphic to it.
+ 
++Descent is compatible with composition. Postcomposing `lift G φ` with an additive functor `H`
++gives the descent of `G ⋙ H`. An additive functor `F : D ⥤ D'` commuting with the shifts induces
++`map F : D/[n] ⥤ D'/[n]`, the descent of `F` followed by the projection; if `F ⋙ G' ≅ G`
++compatibly with periodicity isomorphisms, then `map F` followed by the descent of `G'` is the
++descent of `G`. This compares orbit functors defined on different categories, such as a homotopy
++category and its localization.
++
+ The orbit category is constructed rather than axiomatized: its hom groups are the displayed
+ direct sums, so additive maps out of them are determined by their values on homogeneous
+ pieces (`DirectSum.addHom_ext`, with `TauCeti.OrbitCategory.homOf_def`). Keller and Stai use it
+@@ -54,6 +61,10 @@ to compare bounded derived categories with periodic derived categories.
+ * `TauCeti.OrbitCategory.projectionCompLift`: the descent restricts to the original functor.
+ * `TauCeti.OrbitCategory.isoLift`: any additive functor restricting to `G` compatibly with the
+   periodicity isomorphisms is isomorphic to the descent.
++* `TauCeti.OrbitCategory.liftCompIso`: `lift G φ ⋙ H` is the descent of `G ⋙ H`.
++* `TauCeti.OrbitCategory.map`: the functor `D/[n] ⥤ D'/[n]` induced by a functor commuting
++  with the shifts.
++* `TauCeti.OrbitCategory.mapCompLiftIso`: descent along the induced functor `map F`.
+ 
+ ## Main results
+ 
+@@ -61,6 +72,9 @@ to compare bounded derived categories with periodic derived categories.
+ * `TauCeti.OrbitCategory.lift_map_homOf`: the descent on homogeneous pieces.
+ * `TauCeti.OrbitCategory.lift_map_periodicity_hom_app`: the descent carries the periodicity
+   isomorphism of the projection to `φ`.
++* `TauCeti.OrbitCategory.map_map_homOf`: the induced functor on homogeneous pieces.
++* `TauCeti.OrbitCategory.map_map_periodicity_hom_app`: the induced functor carries the
++  periodicity isomorphism of the projection to the shift comparison followed by periodicity.
+ 
+ ## References
+ 
+@@ -519,8 +533,202 @@ theorem isoLift_inv_app (he : ∀ X : D, F.map (periodicity.hom.app X) ≫ e.hom
+ 
+ end Uniqueness
+ 
++section Comp
++
++variable {E' : Type*} [Category E'] [Preadditive E'] (H : E ⥤ E') [H.Additive]
++
++/-- Postcomposing the descent `lift G φ` with an additive functor `H` gives the descent of
++`G ⋙ H` along the image of `φ` under `H`. -/
++def liftCompIso :
++    lift G φ ⋙ H ≅ lift (G ⋙ H) ((Functor.associator _ _ _).symm ≪≫ Functor.isoWhiskerRight φ H) :=
++  isoLift (lift G φ ⋙ H)
++    (NatIso.ofComponents (fun X ↦ Iso.refl ((G ⋙ H).obj X)) fun f ↦ by
++      rw [Functor.comp_map, Functor.comp_map, lift_map_projection_map]
++      -- The identity components are typed at the objects of `G ⋙ H`, which are those of the
++      -- descent only after unfolding `lift`, so `simp` cannot cancel them.
++      exact (Category.comp_id _).trans (Category.id_comp _).symm)
++    fun X ↦ by
++      rw [Functor.comp_map, lift_map_periodicity_hom_app]
++      simp only [Iso.trans_hom, Iso.symm_hom, NatTrans.comp_app, Functor.associator_inv_app,
++        Functor.isoWhiskerRight_hom, Functor.whiskerRight_app, Category.id_comp]
++      exact (Category.comp_id _).trans (Category.id_comp _).symm
++
++@[simp]
++theorem liftCompIso_hom_app (X : D) : (liftCompIso G φ H).hom.app ⟨X⟩ = 𝟙 (H.obj (G.obj X)) := by
++  rfl
++
++@[simp]
++theorem liftCompIso_inv_app (X : D) : (liftCompIso G φ H).inv.app ⟨X⟩ = 𝟙 (H.obj (G.obj X)) := by
++  rfl
++
++end Comp
++
+ end Lift
+ 
++section Map
++
++variable {D' : Type u'} [Category.{v'} D'] [Preadditive D'] [HasShift D' ℤ]
++  [∀ a : ℤ, (shiftFunctor D' a).Additive] (F : D ⥤ D') [F.Additive] [F.CommShift ℤ]
++
++/-- The periodicity isomorphism `[n] ⋙ F ⋙ π ≅ F ⋙ π` of a functor commuting with the shifts,
++followed by the projection to the orbit category: the shift comparison of `F` followed by the
++periodicity isomorphism of the projection. -/
++def mapPeriodicity :
++    shiftFunctor D n ⋙ F ⋙ projection (n := n) ≅ F ⋙ projection :=
++  (Functor.associator _ _ _).symm ≪≫ Functor.isoWhiskerRight (F.commShiftIso n) _ ≪≫
++    Functor.associator _ _ _ ≪≫ Functor.isoWhiskerLeft F periodicity
++
++/-- The functor `D/[n] ⥤ D'/[n]` induced on orbit categories by an additive functor commuting
++with the shifts: the descent of `F` followed by the projection. -/
++-- Exposed, like `lift`, so that `(map F).obj X` is visibly `⟨F.obj X.obj⟩`, which the
++-- statements comparing descents along `map F` need in order to typecheck.
++@[expose]
++def map : OrbitCategory D n ⥤ OrbitCategory D' n :=
++  lift (F ⋙ projection) (mapPeriodicity F)
++
++@[simp]
++theorem map_obj (X : OrbitCategory D n) : (map F).obj X = ⟨F.obj X.obj⟩ := by
++  rfl
++
++instance : (map (n := n) F).Additive := by
++  dsimp only [map]
++  infer_instance
++
++/-- The induced functor sends the projection of a morphism `f` to the projection of `F.map f`. -/
++theorem map_map_projection_map {X Y : D} (f : X ⟶ Y) :
++    (map (n := n) F).map (projection.map f) = projection.map (F.map f) :=
++  lift_map_projection_map _ _ f
++
++/-- The induced functor sends the periodicity isomorphism of the projection from `D` to the
++projected shift comparison of `F` followed by the periodicity isomorphism of the projection
++from `D'`. -/
++theorem map_map_periodicity_hom_app (X : D) :
++    (map (n := n) F).map (periodicity.hom.app X) =
++      projection.map ((F.commShiftIso n).hom.app X) ≫ periodicity.hom.app (F.obj X) := by
++  refine (lift_map_periodicity_hom_app _ _ X).trans ?_
++  simp only [mapPeriodicity, Iso.trans_hom, Iso.symm_hom, NatTrans.comp_app,
++    Functor.associator_inv_app, Functor.isoWhiskerRight_hom, Functor.whiskerRight_app,
++    Functor.associator_hom_app, Functor.isoWhiskerLeft_hom, Functor.whiskerLeft_app,
++    Category.id_comp]
++  -- The two sides agree up to unfolding the objects of `lift (F ⋙ projection) _`.
++  rfl
++
++omit [Preadditive D] [∀ (a : ℤ), (shiftFunctor D a).Additive] [F.Additive] in
++/-- The powers of `mapPeriodicity F` are the projected shift comparisons of `F` followed by the
++shift isomorphisms of the orbit category of `D'`. -/
++private theorem mapPeriodicity_periodicityZPow_hom_app (i : ℤ) (X : D) :
++    ((mapPeriodicity (n := n) F).periodicityZPow i).hom.app X =
++      projection.map ((F.commShiftIso (n * i)).hom.app X) ≫
++        (shiftIso (F.obj X) (n * i) i rfl).hom := by
++  have key := Iso.periodicityZPow_unique (mapPeriodicity (n := n) F)
++    (fun i ↦ (Functor.associator _ _ _).symm ≪≫
++      Functor.isoWhiskerRight (F.commShiftIso (n * i)) _ ≪≫ Functor.associator _ _ _ ≪≫
++        Functor.isoWhiskerLeft F (shiftNatIso (n * i) i rfl))
++    (by
++      ext X
++      have h₀ : (shiftIso (n := n) (F.obj X) (n * 0) 0 rfl).hom =
++          projection.map ((shiftFunctorZero' D' (n * 0) (mul_zero n)).hom.app (F.obj X)) := by
++        simp [ShiftedHom.mk₀]
++      simp only [Iso.trans_hom, Iso.symm_hom, NatTrans.comp_app, Functor.associator_inv_app,
++        Functor.isoWhiskerRight_hom, Functor.whiskerRight_app, Functor.associator_hom_app,
++        Functor.isoWhiskerLeft_hom, Functor.whiskerLeft_app, shiftNatIso_hom_app, h₀,
++        Functor.leftUnitor_hom_app, Category.id_comp, Functor.comp_map,
++        F.commShiftIso_zero' ℤ (n * 0) (mul_zero n), Functor.CommShift.isoZero'_hom_app]
++      rw [homOf_comp_homOf_eq (add_zero 0), ShiftedHom.mk₀_comp_mk₀, Category.assoc,
++        Iso.inv_hom_id_app]
++      simp)
++    (by
++      rintro i j h
++      ext X
++      have hnat :=
++        (shiftNatIso (n := n) (n * i) i rfl).hom.naturality ((F.commShiftIso n).hom.app X)
++      simp only [Functor.comp_map, Functor.comp_obj, shiftNatIso_hom_app] at hnat
++      simp only [Iso.trans_hom, Iso.symm_hom, NatTrans.comp_app, Functor.associator_inv_app,
++        Functor.isoWhiskerRight_hom, Functor.whiskerRight_app, Functor.associator_hom_app,
++        Functor.isoWhiskerLeft_hom, Functor.whiskerLeft_app, shiftNatIso_hom_app, Category.id_comp,
++        Iso.shiftComp_hom_app, mapPeriodicity, Functor.comp_map, Category.assoc]
++      rw [shiftIso_hom_eq_comp (F.obj X) (mul_one n) rfl rfl (by omega : 1 + i = j),
++        ← reassoc_of% hnat, F.commShiftIso_add' (show n + n * i = n * j by rw [← h]; ring)]
++      simp)
++  rw [← key]
++  simp
++
++/-- The induced functor sends a homogeneous piece `f : X ⟶ Y⟦n * i⟧` to the homogeneous piece
++`f.map F`, that is `F.map f` followed by the shift comparison of `F` at `Y`. -/
++@[simp]
++theorem map_map_homOf {X Y : D} (i : ℤ) (f : ShiftedHom X Y (n * i)) :
++    (map F).map (homOf i f : (⟨X⟩ : OrbitCategory D n) ⟶ ⟨Y⟩) =
++      (homOf i (f.map F) : (⟨F.obj X⟩ : OrbitCategory D' n) ⟶ ⟨F.obj Y⟩) := by
++  refine (lift_map_homOf _ _ i f).trans ?_
++  rw [mapPeriodicity_periodicityZPow_hom_app, homOf_eq_projection_map_comp_shiftIso_hom,
++    ShiftedHom.map, Functor.map_comp, Category.assoc, Functor.comp_map]
++
++/-- The induced functor sends a degree-zero piece `f : X ⟶ Y` to the degree-zero piece
++`F.map f`. This is `map_map_projection_map` in the form `simp` sees, since `simp` unfolds the
++reducible `projection.map f` to this piece. -/
++-- High priority so that it fires before the general `map_map_homOf`.
++@[simp high]
++theorem map_map_homOf_mk₀ {X Y : D} (f : X ⟶ Y) :
++    (map F).map (homOf 0 (ShiftedHom.mk₀ (n * 0) (by simp) f) :
++      (⟨X⟩ : OrbitCategory D n) ⟶ ⟨Y⟩) =
++      (homOf 0 (ShiftedHom.mk₀ (n * 0) (by simp) (F.map f)) :
++        (⟨F.obj X⟩ : OrbitCategory D' n) ⟶ ⟨F.obj Y⟩) :=
++  map_map_projection_map F f
++
++variable {E : Type*} [Category E] [Preadditive E] {G : D ⥤ E} [G.Additive]
++  {φ : shiftFunctor D n ⋙ G ≅ G} {G' : D' ⥤ E} [G'.Additive] {φ' : shiftFunctor D' n ⋙ G' ≅ G'}
++
++/-- The descent of `G'` sends the image under `map F` of the periodicity isomorphism of the
++projection from `D` to the shift comparison of `F` followed by `φ'`. -/
++theorem lift_map_map_periodicity_hom_app (X : D) :
++    (lift G' φ').map ((map F).map (periodicity.hom.app X)) =
++      G'.map ((F.commShiftIso n).hom.app X) ≫ φ'.hom.app (F.obj X) :=
++  -- `map_map_periodicity_hom_app` is typed at the objects of `map F`, which are those of
++  -- `F ⋙ projection` only after unfolding `map`, so it is applied by unification rather than
++  -- by rewriting.
++  (congrArg (lift G' φ').map (map_map_periodicity_hom_app F X)).trans
++    (((lift G' φ').map_comp (projection.map ((F.commShiftIso n).hom.app X))
++      (periodicity.hom.app (F.obj X))).trans
++        (by rw [lift_map_projection_map, lift_map_periodicity_hom_app]; rfl))
++
++/-- Descent along the induced functor on orbit categories. If `e : F ⋙ G' ≅ G` carries the
++periodicity isomorphism `φ'` of `G'`, transported along the shift comparison of `F`, to the
++periodicity isomorphism `φ` of `G`, then the induced functor followed by the descent of `G'` is
++the descent of `G`, by `e` on components. -/
++def mapCompLiftIso (e : F ⋙ G' ≅ G)
++    (he : ∀ X : D, G'.map ((F.commShiftIso n).hom.app X) ≫ φ'.hom.app (F.obj X) ≫ e.hom.app X =
++      e.hom.app (X⟦n⟧) ≫ φ.hom.app X) :
++    map (n := n) F ⋙ lift G' φ' ≅ lift G φ :=
++  isoLift (map F ⋙ lift G' φ')
++    (NatIso.ofComponents (fun X ↦ e.app X) fun f ↦ by
++      rw [Functor.comp_map, Functor.comp_map, map_map_projection_map]
++      -- `projection.map (F.map f)` is typed at the objects of `map F` only after unfolding `map`,
++      -- so `lift_map_projection_map` is applied by unification rather than by rewriting.
++      exact (congrArg (· ≫ e.hom.app _) (lift_map_projection_map G' φ' (F.map f))).trans
++        (e.hom.naturality f))
++    fun X ↦ by
++      -- The morphisms below are typed at the objects of `map F` and of the descents, which are
++      -- those of `F ⋙ G'` and `G` only after unfolding `map` and `lift`; the identities are
++      -- therefore chained by unification rather than by rewriting.
++      exact (congrArg (· ≫ e.hom.app X) (lift_map_map_periodicity_hom_app F X)).trans
++        ((Category.assoc _ _ _).trans (he X))
++
++@[simp]
++theorem mapCompLiftIso_hom_app (e : F ⋙ G' ≅ G)
++    (he : ∀ X : D, G'.map ((F.commShiftIso n).hom.app X) ≫ φ'.hom.app (F.obj X) ≫ e.hom.app X =
++      e.hom.app (X⟦n⟧) ≫ φ.hom.app X) (X : D) :
++    (mapCompLiftIso F e he).hom.app ⟨X⟩ = e.hom.app X := by
++  rfl
++
++@[simp]
++theorem mapCompLiftIso_inv_app (e : F ⋙ G' ≅ G)
++    (he : ∀ X : D, G'.map ((F.commShiftIso n).hom.app X) ≫ φ'.hom.app (F.obj X) ≫ e.hom.app X =
++      e.hom.app (X⟦n⟧) ≫ φ.hom.app X) (X : D) :
++    (mapCompLiftIso F e he).inv.app ⟨X⟩ = e.inv.app X := by
++  rfl
++
++end Map
++
+ end OrbitCategory
+ 
+ end TauCeti

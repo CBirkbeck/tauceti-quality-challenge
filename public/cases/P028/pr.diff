@@ -1,0 +1,340 @@
+feat: bound perturbations of Fredholm coefficients (#17526)
+
+This PR proves explicit ultrametric perturbation bounds for finite products, determinants, principal minors, and Fredholm coefficients. Deduce coefficient convergence from uniform entrywise convergence to a bounded matrix, assuming convergence of the defining principal-minor sums.
+
+Advance `CompactOperators/README.md`, Layer 1, §1.3 “Entirety and continuity”, specifically the coefficient-continuity target “with explicit bounds on bounded sets”. The estimate `‖A.charCoeff n - B.charCoeff n‖ ≤ ε * M ^ (n - 1)` supplies its matrix prerequisite: operator-norm bounds can feed the uniform entry bounds once the bounded-matrix representation is available. After this PR, §1.3 still needs that operator-norm specialization, general common-majorant Gauss convergence, and Gauss continuity along norm-convergent row-compact operators.
+
+Choose this step because principal-minor summability and entirety are already on main, while the perturbation estimate is absent. Open #17487 handles finite-compression Gauss convergence, not perturbations of all entries. This PR uses no content from that branch. The cooperative claim returned the documented exit-2 fallback.
+
+Add `TauCeti/Analysis/Matrix/CharPowerSeries/Continuity.lean` (96 lines). Extend the existing ring and matrix `Ultra.lean` modules with the reusable finite estimates. The finite estimates allow seminormed coefficient rings; coefficient continuity needs normed rings but neither completeness nor a field once summability is supplied. Arbitrary index types, empty determinants, zero bounds, and coefficient zero are included. Existing null-row summability discharges the convergence hypotheses without a common row majorant.
+
+Move the existing 272-line module unchanged and update its in-repository documentation reference. No declarations are renamed and no forwarding module remains.
+
+| Old module | New module |
+| --- | --- |
+| `TauCeti.Analysis.Matrix.CharPowerSeries` | `TauCeti.Analysis.Matrix.CharPowerSeries.Basic` |
+
+Reuse Mathlib's finite-product norm estimate, ultrametric sum bounds, and summable-family subtraction, together with the existing principal-minor API. The new module cites Serre, §§4–5. No Mathlib infrastructure or external formalization is vendored.
+
+Roadmap: CompactOperators
+Experiment: rubrics-after-v1
+
+Agent: pi `1.3.0` using `gpt-6.1-sol` with reasoning effort `high`
+Worker: `a7c5@9014` pid `2376057` · `pi-codex/w31u27e(i)` · up 12h 17m · 51 PRs
+Authored: 14m total — compiling 8m (9 builds, longest 5m) · model+wait 6m · 50 turns · first round, pre-review
+Tools: 71 calls — 9 builds (2 failed) · 12 writes · 6 reads · 22 shell (3 failed)
+Spend: 5.3M tokens (96% cached) · $1.10
+TauCeti provenance (fork): worker `cebf218` · reviewer `2604f70` · rubrics `695290ae`
+
+<!--tauceti-target:v1 {"focus":"CompactOperators","id":"norm-charcoeff-sub-le"}-->
+
+🤖 Prepared with pi
+
+
+
+
+diff --git a/TauCeti/Algebra/Order/BigOperators/ProdSubProd.lean b/TauCeti/Algebra/Order/BigOperators/ProdSubProd.lean
+index ce8f9cc82c..2fc262a153 100644
+--- a/TauCeti/Algebra/Order/BigOperators/ProdSubProd.lean
++++ b/TauCeti/Algebra/Order/BigOperators/ProdSubProd.lean
+@@ -40,19 +40,22 @@ namespace TauCeti
+ 
+ open Finset
+ 
+-/-- **A finite product of unit-ball elements lies in the unit ball.** Mathlib's
+-`Finset.norm_prod_le` gives this over a `NormedCommRing`, but only submultiplicativity of the norm
+-and `‖1‖ = 1` are used, so it holds over a seminormed ring. -/
+-theorem norm_prod_le_one {ι R : Type*} [SeminormedCommRing R] [NormOneClass R] {s : Finset ι}
+-    {b : ι → R} (hb : ∀ i ∈ s, ‖b i‖ ≤ 1) : ‖∏ i ∈ s, b i‖ ≤ 1 := by
++/-- The norm of a finite product is bounded by the product of the norms, over a seminormed
++commutative ring with `‖1‖ = 1`. -/
++theorem norm_prod_le_prod_norm {ι R : Type*} [SeminormedCommRing R] [NormOneClass R]
++    (s : Finset ι) (f : ι → R) : ‖∏ i ∈ s, f i‖ ≤ ∏ i ∈ s, ‖f i‖ := by
+   classical
+   induction s using Finset.induction with
+   | empty => simp
+   | insert j s hj ih =>
+-      rw [Finset.prod_insert hj]
+-      exact (norm_mul_le _ _).trans
+-        ((mul_le_of_le_one_left (norm_nonneg _) (hb j (Finset.mem_insert_self j s))).trans
+-          (ih fun i hi => hb i (Finset.mem_insert_of_mem hi)))
++    rw [Finset.prod_insert hj, Finset.prod_insert hj]
++    exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_left ih (norm_nonneg _))
++
++/-- **A finite product of unit-ball elements lies in the unit ball**, over a seminormed
++commutative ring with `‖1‖ = 1`. -/
++theorem norm_prod_le_one {ι R : Type*} [SeminormedCommRing R] [NormOneClass R] {s : Finset ι}
++    {b : ι → R} (hb : ∀ i ∈ s, ‖b i‖ ≤ 1) : ‖∏ i ∈ s, b i‖ ≤ 1 :=
++  (norm_prod_le_prod_norm s b).trans (Finset.prod_le_one₀ (fun _ _ ↦ norm_nonneg _) hb)
+ 
+ /-- **Telescoping bound for a product of unit-ball elements.** If `‖a i‖ ≤ 1` and `‖b i‖ ≤ 1` for
+ every `i ∈ s`, then the difference of the products is at most the sum of the pointwise
+diff --git a/TauCeti/Analysis/Matrix/CharPowerSeries.lean b/TauCeti/Analysis/Matrix/CharPowerSeries/Basic.lean
+similarity index 100%
+rename from TauCeti/Analysis/Matrix/CharPowerSeries.lean
+rename to TauCeti/Analysis/Matrix/CharPowerSeries/Basic.lean
+diff --git a/TauCeti/Analysis/Matrix/CharPowerSeries/Continuity.lean b/TauCeti/Analysis/Matrix/CharPowerSeries/Continuity.lean
+new file mode 100644
+index 0000000000..92e2867950
+--- /dev/null
++++ b/TauCeti/Analysis/Matrix/CharPowerSeries/Continuity.lean
+@@ -0,0 +1,98 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import TauCeti.Analysis.Matrix.CharPowerSeries.Basic
++
++/-!
++# Continuity of principal-minor coefficients
++
++For ultrametric coefficient rings, the coefficients of `det (1 - T A)` satisfy the
++entrywise perturbation estimate
++
++`‖A.charCoeff n - B.charCoeff n‖ ≤ ε * M ^ (n - 1)`
++
++when both matrices have entries of norm at most `M`, corresponding entries differ by at most
++`ε`, and the size-`n` principal-minor families are summable. There is no factor depending on
++the number of minors or on the size of the index type. Over complete coefficient rings, the
++estimate applies in particular to matrices with null row majorants, by
++`Matrix.summable_principalMinor`.
++
++Consequently uniform entrywise convergence to a bounded matrix implies convergence of each
++coefficient, provided the principal-minor sums converge. This is the coefficientwise continuity
++needed to pass from finite-dimensional determinant identities to Fredholm determinants. It does
++not assert convergence in Gauss norm without additional control of coefficient tails.
++
++## References
++
++* J.-P. Serre, *Endomorphismes complètement continus des espaces de Banach p-adiques*,
++  Publ. Math. IHÉS **12** (1962), 69–85, §§4–5.
++-/
++
++public section
++
++open Filter Finset Topology
++
++namespace TauCeti
++
++variable {ι R : Type*} [DecidableEq ι]
++  [NormedCommRing R] [NormOneClass R] [IsUltrametricDist R]
++
++/-- Fredholm coefficients are Lipschitz on entrywise bounded sets whenever the defining
++principal-minor sums converge. In particular, over a complete coefficient ring this applies to
++matrices with null row majorants (`Matrix.summable_principalMinor`).
++No completeness hypothesis is needed once summability is supplied. -/
++theorem norm_charCoeff_sub_le {A B : Matrix ι ι R} {n : ℕ} {M ε : ℝ}
++    (hM : 0 ≤ M) (hε : 0 ≤ ε) (hA : ∀ i j, ‖A i j‖ ≤ M) (hB : ∀ i j, ‖B i j‖ ≤ M)
++    (hAB : ∀ i j, ‖A i j - B i j‖ ≤ ε)
++    (hAs : Summable fun s : {s : Finset ι // s.card = n} ↦ A.principalMinor s)
++    (hBs : Summable fun s : {s : Finset ι // s.card = n} ↦ B.principalMinor s) :
++    ‖A.charCoeff n - B.charCoeff n‖ ≤ ε * M ^ (n - 1) := by
++  have hsum : ‖∑' s : {s : Finset ι // s.card = n},
++      (A.principalMinor s - B.principalMinor s)‖ ≤ ε * M ^ (n - 1) :=
++    IsUltrametricDist.norm_tsum_le_of_forall_le_of_nonneg (by positivity) fun s ↦ by
++      simpa only [s.2] using norm_principalMinor_sub_le (s := s.1) hM hε hA hB hAB
++  rw [Matrix.charCoeff_def, Matrix.charCoeff_def, ← mul_sub, ← hAs.tsum_sub hBs]
++  rcases neg_one_pow_eq_or R n with hn | hn <;> simpa only [hn, one_mul, neg_one_mul,
++    norm_neg] using hsum
++
++/-- Uniform entrywise convergence to a bounded matrix implies convergence of each
++principal-minor coefficient, as long as the relevant principal-minor sums are summable.
++The uniform entry bound is required only for the limit matrix. -/
++theorem tendsto_charCoeff_of_tendstoUniformly {α : Type*} {l : Filter α}
++    {A : α → Matrix ι ι R} {B : Matrix ι ι R} {M : ℝ} (n : ℕ)
++    (hB : ∀ i j, ‖B i j‖ ≤ M)
++    (hAs : ∀ᶠ a in l, Summable fun s : {s : Finset ι // s.card = n} ↦
++      (A a).principalMinor s)
++    (hBs : Summable fun s : {s : Finset ι // s.card = n} ↦ B.principalMinor s)
++    (hAB : TendstoUniformly (fun a (p : ι × ι) ↦ A a p.1 p.2)
++      (fun p ↦ B p.1 p.2) l) :
++    Tendsto (fun a ↦ (A a).charCoeff n) l (𝓝 (B.charCoeff n)) := by
++  let C := max 1 M
++  have hC : 1 ≤ C := le_max_left _ _
++  have hC₀ : 0 < C := zero_lt_one.trans_le hC
++  have hBC : ∀ i j, ‖B i j‖ ≤ C := fun i j ↦ (hB i j).trans (le_max_right _ _)
++  rw [Metric.tendsto_nhds]
++  intro ε hε
++  let δ := min 1 (ε / (2 * C ^ (n - 1)))
++  have hδ : 0 < δ := lt_min zero_lt_one (by positivity)
++  filter_upwards [hAs, Metric.tendstoUniformly_iff.mp hAB δ hδ] with a hAs ha
++  have hdiff : ∀ i j, ‖A a i j - B i j‖ ≤ δ := fun i j ↦ by
++    simpa only [dist_eq_norm, norm_sub_rev] using (ha (i, j)).le
++  have hAC : ∀ i j, ‖A a i j‖ ≤ C := fun i j ↦ by
++    calc ‖A a i j‖ ≤ max ‖A a i j - B i j‖ ‖B i j‖ := by
++          simpa using IsUltrametricDist.norm_add_le_max (A a i j - B i j) (B i j)
++      _ ≤ C := max_le ((hdiff i j).trans ((min_le_left _ _).trans hC)) (hBC i j)
++  rw [dist_eq_norm]
++  calc ‖(A a).charCoeff n - B.charCoeff n‖ ≤ δ * C ^ (n - 1) :=
++        norm_charCoeff_sub_le hC₀.le hδ.le hAC hBC hdiff hAs hBs
++    _ ≤ (ε / (2 * C ^ (n - 1))) * C ^ (n - 1) :=
++        mul_le_mul_of_nonneg_right (min_le_right _ _) (pow_nonneg hC₀.le _)
++    _ < ε := by
++      field_simp
++      linarith
++
++end TauCeti
+diff --git a/TauCeti/Analysis/Matrix/DiagonalIntertwining.lean b/TauCeti/Analysis/Matrix/DiagonalIntertwining.lean
+index a9f03072ef..4423a10ce7 100644
+--- a/TauCeti/Analysis/Matrix/DiagonalIntertwining.lean
++++ b/TauCeti/Analysis/Matrix/DiagonalIntertwining.lean
+@@ -5,7 +5,7 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
+-public import TauCeti.Analysis.Matrix.CharPowerSeries
++public import TauCeti.Analysis.Matrix.CharPowerSeries.Basic
+ 
+ /-!
+ # Principal-minor series under diagonal intertwining
+diff --git a/TauCeti/Analysis/Matrix/FiniteCompression.lean b/TauCeti/Analysis/Matrix/FiniteCompression.lean
+index 5767b9e0b0..3894836e62 100644
+--- a/TauCeti/Analysis/Matrix/FiniteCompression.lean
++++ b/TauCeti/Analysis/Matrix/FiniteCompression.lean
+@@ -5,7 +5,7 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
+-public import TauCeti.Analysis.Matrix.CharPowerSeries
++public import TauCeti.Analysis.Matrix.CharPowerSeries.Basic
+ public import TauCeti.RingTheory.PowerSeries.GaussNorm
+ 
+ /-!
+diff --git a/TauCeti/Analysis/Matrix/Ultra.lean b/TauCeti/Analysis/Matrix/Ultra.lean
+index bf0da601a9..96adbe4fe7 100644
+--- a/TauCeti/Analysis/Matrix/Ultra.lean
++++ b/TauCeti/Analysis/Matrix/Ultra.lean
+@@ -5,9 +5,8 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
+-public import Mathlib.Analysis.Normed.Group.Ultra
+-public import Mathlib.Analysis.Normed.Ring.Basic
+ public import TauCeti.Algebra.BigOperators.ZPow
++public import TauCeti.Analysis.Normed.Ring.Ultra
+ public import TauCeti.LinearAlgebra.Matrix.Charpoly.Reverse
+ public import TauCeti.LinearAlgebra.Matrix.Minor
+ 
+@@ -40,6 +39,8 @@ bounds compare a row weight with an unrelated column weight.
+   `Matrix.norm_principalMinor_le`: determinant and principal-minor bounds.
+ * `Matrix.norm_coeff_charpolyRev_le`, `Matrix.norm_coeff_charpolyRev_le_of_norm_le`,
+   `Matrix.norm_coeff_charpolyRev_le_zpow`: coefficient bounds for `det (1 - X A)`.
++* `TauCeti.norm_det_sub_le`, `TauCeti.norm_principalMinor_sub_le`: perturbation bounds on
++  entrywise bounded sets, also over seminormed rings.
+ 
+ ## References
+ 
+@@ -126,3 +127,33 @@ theorem norm_coeff_charpolyRev_le_zpow {A : Matrix ι ι R} {σ : ℝ} (hσ₀ :
+     exact zpow_le_zpow_right_of_le_one₀ hσ₀ hσ₁ (hm s hs)
+ 
+ end Matrix
++
++namespace TauCeti
++
++/-- Determinants over an ultrametric normed ring are Lipschitz on entrywise bounded sets,
++with constant `M ^ (Fintype.card ι - 1)` and no factorial loss. This includes empty matrices. -/
++theorem norm_det_sub_le {ι R : Type*} [Fintype ι] [DecidableEq ι]
++    [SeminormedCommRing R] [NormOneClass R] [IsUltrametricDist R]
++    {A B : Matrix ι ι R} {M ε : ℝ} (hM : 0 ≤ M) (hε : 0 ≤ ε)
++    (hA : ∀ i j, ‖A i j‖ ≤ M) (hB : ∀ i j, ‖B i j‖ ≤ M)
++    (hAB : ∀ i j, ‖A i j - B i j‖ ≤ ε) :
++    ‖A.det - B.det‖ ≤ ε * M ^ (Fintype.card ι - 1) := by
++  simp only [Matrix.det_apply, ← Finset.sum_sub_distrib, ← smul_sub]
++  refine IsUltrametricDist.norm_sum_le_of_forall_le_of_nonneg (by positivity) fun σ _ ↦ ?_
++  rw [norm_units_zsmul]
++  simpa using norm_prod_sub_prod_le (s := Finset.univ) hM hε
++    (fun i _ ↦ hA (σ i) i) (fun i _ ↦ hB (σ i) i) (fun i _ ↦ hAB (σ i) i)
++
++/-- Principal minors are Lipschitz on entrywise bounded sets, independently of the choice of
++indices. The empty principal minors are both one, so the estimate also includes `s = ∅`. -/
++theorem norm_principalMinor_sub_le {ι R : Type*} [DecidableEq ι]
++    [SeminormedCommRing R] [NormOneClass R] [IsUltrametricDist R]
++    {A B : Matrix ι ι R} {M ε : ℝ} {s : Finset ι}
++    (hM : 0 ≤ M) (hε : 0 ≤ ε) (hA : ∀ i j, ‖A i j‖ ≤ M) (hB : ∀ i j, ‖B i j‖ ≤ M)
++    (hAB : ∀ i j, ‖A i j - B i j‖ ≤ ε) :
++    ‖A.principalMinor s - B.principalMinor s‖ ≤ ε * M ^ (s.card - 1) := by
++  simp only [Matrix.principalMinor_def, ← Fintype.card_coe]
++  exact norm_det_sub_le hM hε (fun i j ↦ hA i j) (fun i j ↦ hB i j)
++    (fun i j ↦ hAB i j)
++
++end TauCeti
+diff --git a/TauCeti/Analysis/Normed/Ring/Ultra.lean b/TauCeti/Analysis/Normed/Ring/Ultra.lean
+index 02d81b875c..f9f052eef9 100644
+--- a/TauCeti/Analysis/Normed/Ring/Ultra.lean
++++ b/TauCeti/Analysis/Normed/Ring/Ultra.lean
+@@ -7,6 +7,7 @@ module
+ 
+ public import Mathlib.Analysis.Normed.Field.UnitBall
+ public import Mathlib.Analysis.Normed.Ring.Ultra
++public import TauCeti.Algebra.Order.BigOperators.ProdSubProd
+ 
+ /-!
+ # The closed unit ball and products of elements close to one in ultrametric normed rings
+@@ -23,6 +24,7 @@ ball is an open subring. In an ultrametric normed ring, a finite product of elem
+ * `Subring.unitClosedBall`: the closed unit ball of an ultrametric seminormed ring with
+   `‖1‖ = 1`, an open subring.
+ * `TauCeti.norm_mul_sub_one_lt` and `TauCeti.norm_prod_sub_one_lt`
++* `TauCeti.norm_prod_sub_prod_le`: a uniform perturbation bound for finite products.
+ -/
+ 
+ public section
+@@ -92,4 +94,43 @@ theorem norm_prod_sub_one_lt {ι R : Type*} [SeminormedCommRing R] [NormOneClass
+     exact norm_mul_sub_one_lt hε (hf j (Finset.mem_insert_self j s))
+       (ih fun i hi ↦ hf i (Finset.mem_insert_of_mem hi))
+ 
++/-- If two finite families are bounded by `M` and differ by at most `ε` in each coordinate,
++their products differ by at most `ε * M ^ (s.card - 1)`. The exponent uses natural subtraction,
++so the statement includes the empty product and `M = 0`. -/
++theorem norm_prod_sub_prod_le {ι R : Type*} [SeminormedCommRing R] [NormOneClass R]
++    [IsUltrametricDist R] {s : Finset ι} {f g : ι → R} {M ε : ℝ} (hM : 0 ≤ M) (hε : 0 ≤ ε)
++    (hf : ∀ i ∈ s, ‖f i‖ ≤ M) (hg : ∀ i ∈ s, ‖g i‖ ≤ M)
++    (hfg : ∀ i ∈ s, ‖f i - g i‖ ≤ ε) :
++    ‖∏ i ∈ s, f i - ∏ i ∈ s, g i‖ ≤ ε * M ^ (s.card - 1) := by
++  classical
++  induction s using Finset.induction_on with
++  | empty => simp [hε]
++  | insert a s ha ih =>
++    rcases s.eq_empty_or_nonempty with rfl | hs
++    · simpa using hfg a (by simp)
++    have hprod : ‖∏ i ∈ s, f i‖ ≤ M ^ s.card := by
++      calc ‖∏ i ∈ s, f i‖ ≤ ∏ i ∈ s, ‖f i‖ := norm_prod_le_prod_norm s f
++        _ ≤ ∏ _i ∈ s, M := Finset.prod_le_prod₀ (fun _ _ ↦ norm_nonneg _)
++          fun i hi ↦ hf i (Finset.mem_insert_of_mem hi)
++        _ = M ^ s.card := Finset.prod_const _
++    have htail := ih (fun i hi ↦ hf i (Finset.mem_insert_of_mem hi))
++      (fun i hi ↦ hg i (Finset.mem_insert_of_mem hi))
++      (fun i hi ↦ hfg i (Finset.mem_insert_of_mem hi))
++    rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.card_insert_of_notMem ha,
++      Nat.add_sub_cancel]
++    calc ‖f a * ∏ i ∈ s, f i - g a * ∏ i ∈ s, g i‖ =
++          ‖(f a - g a) * ∏ i ∈ s, f i + g a * (∏ i ∈ s, f i - ∏ i ∈ s, g i)‖ := by
++            congr 1
++            ring
++      _ ≤ max (‖f a - g a‖ * ‖∏ i ∈ s, f i‖)
++          (‖g a‖ * ‖∏ i ∈ s, f i - ∏ i ∈ s, g i‖) :=
++        (IsUltrametricDist.norm_add_le_max _ _).trans
++          (max_le_max (norm_mul_le _ _) (norm_mul_le _ _))
++      _ ≤ max (ε * M ^ s.card) (M * (ε * M ^ (s.card - 1))) :=
++        max_le_max (mul_le_mul (hfg a (by simp)) hprod (norm_nonneg _) hε)
++          (mul_le_mul (hg a (by simp)) htail (norm_nonneg _) hM)
++      _ = ε * M ^ s.card := by
++        have hcard : s.card - 1 + 1 = s.card := Nat.sub_add_cancel (Finset.card_pos.mpr hs)
++        rw [mul_left_comm M ε, ← pow_succ', hcard, max_self]
++
+ end TauCeti
+diff --git a/TauCeti/LinearAlgebra/Matrix/Minor.lean b/TauCeti/LinearAlgebra/Matrix/Minor.lean
+index 16ed7d5193..f5a691d663 100644
+--- a/TauCeti/LinearAlgebra/Matrix/Minor.lean
++++ b/TauCeti/LinearAlgebra/Matrix/Minor.lean
+@@ -31,7 +31,7 @@ statement to be sign-correct.
+ A principal minor of a square matrix, indexed by an arbitrary (possibly infinite) type, is the
+ determinant of its restriction to the rows and columns indexed by a finite set of indices.
+ `Matrix.principalMinor` names it; it is the building block of the principal-minor series
+-`det (1 - T A)` in `TauCeti.Analysis.Matrix.CharPowerSeries`.
++`det (1 - T A)` in `TauCeti.Analysis.Matrix.CharPowerSeries.Basic`.
+ 
+ ## Main definitions
+ 

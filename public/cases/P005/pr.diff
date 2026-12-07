@@ -1,0 +1,334 @@
+feat(ModularForms): the factor dichotomy of the coprime sieve (Miyake 4.6.8, case split) (#6357)
+
+* feat(ModularForms): the factor dichotomy of the coprime sieve
+
+For `f ∈ S_k(Γ₁(N), χ)` vanishing at every index coprime to `p L`, with
+`p ∣ N` prime and `L` squarefree, coprime to `p`, with primes dividing
+`N`: either `f` vanishes at every index coprime to `L`, or `χ` is the
+pull-back of a character modulo `N / p`. This is the case split of
+Miyake's proof of Lemma 4.6.8: the coprime filter of `f` is supported on
+the multiples of `p`, and the level-lowering dichotomy either lowers it
+(so the conductor of `χ` divides `N / p`) or kills it.
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DQieFQn95rzgvYRvNdX3hR
+
+* refactor(ModularForms): the conductor step of the factor dichotomy as a helper
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DQieFQn95rzgvYRvNdX3hR
+
+* Review round 1 on #6357: the dichotomy at any nonzero modulus, conductor lemma to DirichletCharacter
+
+- `qExpansion_coeff_eq_zero_of_coprime_or_exists_eq_comp_unitsMap` no longer assumes `L`
+  squarefree: the coprime filter is taken at the radical of `L`
+  (`exists_mem_cuspFormCharSpace_qExpansionSupportedOnDvd`), and the argument runs there
+  (generality).
+- `DirichletCharacter.factorsThrough_div_of_changeLevel_factorsThrough` is public in
+  `TauCeti/NumberTheory/DirichletCharacter/Basic.lean`, for characters valued in any
+  `CommMonoidWithZero` (api-design).
+- Module docstring: the second branch enables a later descent; the first is the required
+  vanishing of the coefficients at the indices coprime to `L` (documentation).
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DQieFQn95rzgvYRvNdX3hR
+
+* Review round 2 on #6357: proof-only imports plain, L ≠ 0 derived
+
+- `ConductorDichotomy` and `Newforms.Descent.Basic` are plain imports (only the proof uses
+  them); the redundant `DirichletCharacter.Basic` import is gone (api-design, placement).
+- `[NeZero L]` is no longer a hypothesis: a prime is not coprime to `0`, so it follows from
+  `hp` and `hpL` inside the proof (generality).
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 3 on #6357 (attribution): credit the AINTLIB conductor argument
+
+The provenance section of `DirichletCharacter/Basic.lean` now credits
+`StrongMultiplicityOne/InductiveStep.lean` at `eb9621e7bcb0ce220ad53983ec45d987cb5b9002`, the
+conductor step inside `miyake_4_6_8_factor_dichotomy`, from which
+`factorsThrough_div_of_changeLevel_factorsThrough` is extracted.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 4 on #6357 (generality): the conductor descent at a general gcd
+
+`DirichletCharacter.factorsThrough_gcd_of_changeLevel_factorsThrough`: if the lift of `ψ` mod
+`N` to a multiple level factors through `d`, then `ψ` factors through `gcd (N, d)`. The
+arithmetic case this PR needs, `d = L N / p` giving `N / p`, is derived from it by the gcd
+computation `gcd (p (N/p), L (N/p)) = gcd (p, L) (N/p)`.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 4 on #6357 (api-design): the second branch is a FactorsThrough
+
+`qExpansion_coeff_eq_zero_of_coprime_or_factorsThrough` (renamed) states the factorisation
+branch as `DirichletCharacter.FactorsThrough (MulChar.ofUnitHom χ) (N / p)`, so consumers get
+`χ₀`, `dvd` and `eq_changeLevel` from Mathlib's interface; the docstring shows the two-line
+recovery of the lowered unit homomorphism the descent lemmas take. The statement's vocabulary
+now needs `Mathlib.NumberTheory.DirichletCharacter.Basic` as a public import.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Dichotomy: the docstring's conversion recipe is the one that typechecks
+
+`hfac.χ₀` mentions `χ` through the type of `hfac`, so rewriting `χ` in the goal breaks the
+motive; the conversion applies `MulChar.toUnitHom` to `eq_changeLevel` instead.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 5 on #6357 (documentation): the docstring describes the interface only
+
+The conversion recipe — which rewriting direction works and why — is proof mechanics, not a
+description of the theorem; the docstring now says only what `FactorsThrough` gives a consumer.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* #6357: package the unit-homomorphism conversion of a FactorsThrough
+
+`DirichletCharacter.exists_comp_unitsMap_of_factorsThrough`: a factorisation of
+`MulChar.ofUnitHom χ` through `d ∣ N`, read back as `χ = χ₀ ∘ ZMod.unitsMap` on unit
+homomorphisms — the form every nebentypus descent lemma takes, and what the dichotomy's second
+branch is used through. Stated for characters valued in any `CommMonoidWithZero`.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 6 on #6357 (documentation): the bridge's docstring states its result
+
+The conversion's mechanics — which direction rewrites and why the motive breaks the other way —
+are a proof comment now; the docstring says what the theorem gives.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+* Review round 7 on #6357: the unit-homomorphism repackaging goes
+
+`exists_comp_unitsMap_of_factorsThrough` had no consumer in this PR and
+only repackaged `hfac.χ₀.toUnitHom` with `hfac.eq_changeLevel`; it is
+deleted, and the dichotomy's docstring no longer points at it. A consumer
+that needs the composition form derives it by applying
+`MulChar.toUnitHom` to `eq_changeLevel` and simplifying with
+`changeLevel_toUnitHom`.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DawfGbd2ZmQAj22UCwi55n
+
+---------
+
+Co-authored-by: Claude Fable 5.1 <noreply@anthropic.com>
+
+diff --git a/TauCeti/NumberTheory/DirichletCharacter/Basic.lean b/TauCeti/NumberTheory/DirichletCharacter/Basic.lean
+index 85dda023c0..efd0d6b4fa 100644
+--- a/TauCeti/NumberTheory/DirichletCharacter/Basic.lean
++++ b/TauCeti/NumberTheory/DirichletCharacter/Basic.lean
+@@ -8,19 +8,30 @@ module
+ public import Mathlib.NumberTheory.DirichletCharacter.Basic
+ 
+ /-!
+-# A character that does not factor is not a function of the reduction
++# Factoring a Dirichlet character through a divisor
+ 
+-If `χ` mod `N` does not factor through `d ∣ N`, then knowing a unit's reduction modulo `d` does
+-not determine its character value: every unit has a partner in the same fibre of
+-`ZMod.unitsMap` on which `χ` takes a different value. This is the form the level-lowering
+-argument for the conductor theorem consumes, and it is stated for characters valued in any
+-`CommMonoidWithZero`, which is the generality of
+-`DirichletCharacter.factorsThrough_iff_ker_unitsMap`.
++Two facts about when a Dirichlet character `χ` mod `N` factors through a divisor of `N`, both
++stated for characters valued in any `CommMonoidWithZero`, which is the generality of
++`DirichletCharacter.factorsThrough_iff_ker_unitsMap` and of the conductor.
++
++If `χ` does not factor through `d ∣ N`, then knowing a unit's reduction modulo `d` does not
++determine its character value: every unit has a partner in the same fibre of `ZMod.unitsMap` on
++which `χ` takes a different value. This is the form the level-lowering argument for the
++conductor theorem consumes.
++
++If the lift of `χ` to a multiple level factors through `d`, then `χ` itself factors through
++`gcd (N, d)`: `changeLevel` preserves the conductor, which then divides both. This is how a
++factorisation found at an auxiliary level is brought back to the level of `χ`; the arithmetic
++case the descent uses is `d = L N / p` with `p ∣ N` coprime to `L`, where the gcd is `N / p`.
+ 
+ ## Main results
+ 
+ * `DirichletCharacter.exists_alt_unit_in_coset_with_char_separation`: character separation within
+   a fibre of the reduction map.
++* `DirichletCharacter.factorsThrough_gcd_of_changeLevel_factorsThrough`: a factorisation of the
++  lift to a multiple level through `d` descends to a factorisation of `χ` through `gcd (N, d)`,
++  and `DirichletCharacter.factorsThrough_div_of_changeLevel_factorsThrough`: its arithmetic
++  specialisation, from `L N / p` to `N / p`.
+ 
+ ## Provenance
+ 
+@@ -31,6 +42,17 @@ Adapted from the AINTLIB `LeanModularForms` project (Chris Birkbeck,
+ intermediate shift form (`exists_kernel_unit_with_char_shift`, :646) and a separate
+ non-factorisation witness (`exists_unit_of_not_factorsThrough`, :542); each is a one-line
+ consequence of the other, so only this form is ported and the extraction is done inline.
++
++`factorsThrough_div_of_changeLevel_factorsThrough` is extracted from the same project at commit
++`eb9621e7bcb0ce220ad53983ec45d987cb5b9002`, file
++`projects/LeanModularForms/LeanModularForms/StrongMultiplicityOne/InductiveStep.lean`: the
++conductor step inside the proof of `miyake_4_6_8_factor_dichotomy`, which the source carries as
++the private lemmas `conductor_dvd_of_factorsThrough`, `factorsThrough_of_conductor_dvd` and
++`conductor_changeLevel` specialised to `L N / p`. Here those three are Mathlib's
++`conductor_dvd_of_mem_conductorSet`, `mem_conductorSet_iff_conductor_dvd` and
++`conductor_changeLevel`, so what is ported is the arithmetic of the descent — the conductor
++divides `gcd (N, L N / p) = N / p` — stated once for characters valued in any
++`CommMonoidWithZero`.
+ -/
+ 
+ public section
+@@ -52,4 +74,35 @@ theorem exists_alt_unit_in_coset_with_char_separation {R : Type*} [CommMonoidWit
+   exact ⟨u * v, by rw [map_mul, hv_ker', mul_one],
+     by rw [map_mul, Ne, mul_eq_left]; exact hv_chi'⟩
+ 
++/-- **A factorisation found at a multiple level descends to the gcd.** If the lift of `ψ` mod `N`
++to a multiple level `M` factors through `d`, then `ψ` factors through `gcd (N, d)`:
++`changeLevel` preserves the conductor, which then divides both the level `N` and `d`. -/
++theorem factorsThrough_gcd_of_changeLevel_factorsThrough {R : Type*} [CommMonoidWithZero R]
++    {N M d : ℕ} [NeZero N] [NeZero M] (hNM : N ∣ M) {ψ : DirichletCharacter R N}
++    (hfac : (changeLevel hNM ψ).FactorsThrough d) : ψ.FactorsThrough (Nat.gcd N d) := by
++  have hc : ψ.conductor ∣ d := by
++    have := conductor_dvd_of_mem_conductorSet _ hfac
++    rwa [conductor_changeLevel] at this
++  exact (mem_conductorSet_iff_conductor_dvd _ (Nat.gcd_dvd_left N d)).mpr
++    (Nat.dvd_gcd ψ.conductor_dvd_level hc)
++
++/-- **A factorisation found at an auxiliary level descends.** If the lift of `ψ` mod `N` to level
++`L N` factors through `L N / p`, for `p ∣ N` coprime to `L`, then `ψ` factors through `N / p`.
++This is `factorsThrough_gcd_of_changeLevel_factorsThrough` at the gcd
++`gcd (N, L N / p) = gcd (p, L) · (N / p) = N / p`. -/
++theorem factorsThrough_div_of_changeLevel_factorsThrough {R : Type*} [CommMonoidWithZero R]
++    {N p L : ℕ} [NeZero N] [NeZero L] (hpN : p ∣ N) (hpL : Nat.Coprime p L)
++    {ψ : DirichletCharacter R N}
++    (hfac : (changeLevel (Nat.dvd_mul_left N L) ψ).FactorsThrough (L * N / p)) :
++    ψ.FactorsThrough (N / p) := by
++  have : NeZero (L * N) := ⟨mul_ne_zero (NeZero.ne L) (NeZero.ne N)⟩
++  have hgcd : Nat.gcd N (L * N / p) = N / p := by
++    rw [Nat.mul_div_assoc L hpN]
++    calc Nat.gcd N (L * (N / p)) = Nat.gcd (p * (N / p)) (L * (N / p)) := by
++          rw [Nat.mul_div_cancel' hpN]
++      _ = Nat.gcd p L * (N / p) := Nat.gcd_mul_right p (N / p) L
++      _ = N / p := by rw [hpL.gcd_eq_one, one_mul]
++  rw [← hgcd]
++  exact factorsThrough_gcd_of_changeLevel_factorsThrough _ hfac
++
+ end DirichletCharacter
+diff --git a/TauCeti/NumberTheory/ModularForms/Newforms/CoprimeFilter/Dichotomy.lean b/TauCeti/NumberTheory/ModularForms/Newforms/CoprimeFilter/Dichotomy.lean
+new file mode 100644
+index 0000000000..e3cf2f0e79
+--- /dev/null
++++ b/TauCeti/NumberTheory/ModularForms/Newforms/CoprimeFilter/Dichotomy.lean
+@@ -0,0 +1,106 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.NumberTheory.DirichletCharacter.Basic
++public import TauCeti.NumberTheory.ModularForms.Newforms.CoprimeFilter.Basic
++import TauCeti.NumberTheory.ModularForms.ConductorDichotomy
++import TauCeti.NumberTheory.ModularForms.Newforms.Descent.Basic
++
++/-!
++# The factor dichotomy of the coprime sieve
++
++Let `f ∈ S_k(Γ₁(N), χ)` vanish at every index coprime to `p L`, for a prime `p ∣ N` and an
++`L` coprime to `p` (so `L ≠ 0`) whose primes divide `N`. Either `f` already vanishes at every index
++coprime to `L`, or the nebentypus `χ` factors through `N / p`. This is
++the case split of Miyake's proof of Lemma 4.6.8 (the Main Lemma of Diamond–Shurman §5.7, per
++character): the second case is what a later descent along `p` needs, and in the first the prime
++`p` needs no descent at all.
++
++The coprime filter of `f` (`Newforms/CoprimeFilter/Basic.lean`) is a form `G` of level `L' N`,
++`L'` the product of the primes of `L`, carrying the coefficients of `f` at the indices coprime
++to `L` and supported on the multiples of `p`; the level-lowering dichotomy
++(`ConductorDichotomy.lean`) either finds `G` to be a level-raise from `L' N / p`, so that the
++pulled-back character factors through `L' N / p` and, by the conductor
++(`DirichletCharacter.factorsThrough_div_of_changeLevel_factorsThrough`), `χ` factors through
++`N / p`, or forces `G = 0`, which is the required vanishing of the coefficients of `f` at the
++indices coprime to `L`.
++
++## Main results
++
++* `TauCeti.qExpansion_coeff_eq_zero_of_coprime_or_factorsThrough`: the dichotomy.
++
++## Provenance
++
++Adapted from the AINTLIB `LeanModularForms` project (Chris Birkbeck, Apache-2.0,
++<https://github.com/CBirkbeck/AINTLIB> @ `eb9621e7bcb0ce220ad53983ec45d987cb5b9002`),
++`projects/LeanModularForms/LeanModularForms/StrongMultiplicityOne/InductiveStep.lean`,
++`miyake_4_6_8_factor_dichotomy`. The source's private conductor lemmas
++(`conductor_dvd_of_factorsThrough`, `factorsThrough_of_conductor_dvd`, `conductor_changeLevel`)
++are Mathlib's `DirichletCharacter.conductor_dvd_of_mem_conductorSet`,
++`mem_conductorSet_iff_conductor_dvd` and `conductor_changeLevel`; the source assumes `L`
++squarefree, which the filter at the radical of `L` makes unnecessary.
++
++## References
++
++* [T. Miyake, *Modular forms*][miyake1989], Lemma 4.6.8.
++-/
++
++public section
++
++open Matrix.SpecialLinearGroup UpperHalfPlane CongruenceSubgroup
++
++open scoped MatrixGroups ModularForm
++
++namespace TauCeti
++
++variable {N : ℕ} [NeZero N] {k : ℤ}
++
++/-- **The factor dichotomy.** For `f ∈ S_k(Γ₁(N), χ)` vanishing at every index coprime to `p L`,
++with `p ∣ N` prime and `L` coprime to `p` with primes dividing `N`: either `f` vanishes at
++every index coprime to `L`, or the nebentypus factors through `N / p`.
++
++The second branch is stated with Mathlib's `DirichletCharacter.FactorsThrough`: its `χ₀`, `dvd`
++and `eq_changeLevel` give a consumer the lowered character modulo `N / p` and the factorisation
++of `χ` through it, which is what the descent lemmas take.
++-/
++theorem qExpansion_coeff_eq_zero_of_coprime_or_factorsThrough (χ : (ZMod N)ˣ →* ℂˣ)
++    {f : CuspForm ((Gamma1 N).map (mapGL ℝ)) k} (hf : f ∈ cuspFormCharSpace k χ) {p L : ℕ}
++    (hp : p.Prime) (hpN : p ∣ N) (hLN : L.primeFactors ⊆ N.primeFactors)
++    (hpL : Nat.Coprime p L) (hvan : ∀ n, Nat.Coprime n (p * L) → (qExpansion 1 f).coeff n = 0) :
++    (∀ n, Nat.Coprime n L → (qExpansion 1 f).coeff n = 0) ∨
++      DirichletCharacter.FactorsThrough (MulChar.ofUnitHom χ) (N / p) := by
++  have : NeZero p := ⟨hp.ne_zero⟩
++  -- `L ≠ 0`: a prime is not coprime to `0`
++  have : NeZero L := ⟨by rintro rfl; exact hp.ne_one ((Nat.coprime_zero_right p).mp hpL)⟩
++  -- the filter lives at the level `L' N`, `L'` the radical of `L`
++  obtain ⟨G, hGχ, hGsupp, hGcoeff⟩ :=
++    exists_mem_cuspFormCharSpace_qExpansionSupportedOnDvd χ hf hp hLN hvan
++  have hL'L : L.primeFactors.prod id ∣ L := Nat.prod_primeFactors_dvd L
++  have : NeZero (L.primeFactors.prod id) := ⟨ne_zero_of_dvd_ne_zero (NeZero.ne L) hL'L⟩
++  have hpL' : Nat.Coprime p (L.primeFactors.prod id) := hpL.coprime_dvd_right hL'L
++  have hpLN : p ∣ L.primeFactors.prod id * N := dvd_mul_of_dvd_right hpN _
++  have hNLN : N ∣ L.primeFactors.prod id * N := Nat.dvd_mul_left N _
++  obtain ⟨φ, hGφ, hφT⟩ :=
++    CuspForm.exists_eq_smul_slash_scaleGL_and_slash_T_eq_of_qExpansionSupportedOnDvd G hGsupp
++  -- the nebentypus of `G` is the level-`L N` lift of `χ`, as a Dirichlet character
++  have hψχ : (MulChar.ofUnitHom χ).toUnitHom = χ := MulChar.equivToUnitHom.apply_symm_apply χ
++  have hGψ : G ∈ cuspFormCharSpace k
++      (DirichletCharacter.changeLevel hNLN (MulChar.ofUnitHom χ)).toUnitHom := by
++    rwa [DirichletCharacter.changeLevel_toUnitHom, hψχ]
++  rcases exists_cuspForm_mem_cuspFormCharSpace_or_eq_zero hpLN k _ φ G hGψ hGφ hφT with
++    ⟨hfac, -, -, -⟩ | hφ0
++  · -- `χ` lifted to level `L N` factors through `L N / p`, so `χ` factors through `N / p`
++    exact Or.inr
++      (DirichletCharacter.factorsThrough_div_of_changeLevel_factorsThrough hpN hpL' hfac)
++  · -- `G = 0`: the coefficients of `f` at the indices coprime to `L` are those of `G`
++    refine Or.inl fun n hn ↦ ?_
++    have hG0 : (⇑G : ℍ → ℂ) = 0 := by rw [hGφ, hφ0, SlashAction.zero_slash, smul_zero]
++    have h := hGcoeff n
++    rw [hG0, qExpansion_zero, map_zero, ite_eq_left hn] at h
++    exact h.symm
++
++end TauCeti

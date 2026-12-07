@@ -1,0 +1,344 @@
+refactor(LinearAlgebra): weaken typeclass hypotheses on public declarations (#8254)
+
+* refactor(LinearAlgebra): weaken typeclass hypotheses on public declarations
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* refactor(LinearAlgebra): address local review findings
+
+Keep the conventional IsCancelMulZero in Matrix/Diagonal (with commutativity the one-sided class
+is equivalent), and update the IdealEntries module docstring to the new hypotheses.
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* refactor(LinearAlgebra): address AI review findings
+
+Weaken `MultilinearMap.IsHomogeneous.smul` to `DistribSMul`, matching its linear-map counterpart.
+Make the ring-valued alternating powerset sum a public `TauCeti.sum_powerset_neg_one_pow_card`
+in `Data/Finset/Basic` and use it in both polarization and the Boolean-lattice Möbius lemma.
+Update the module docs of `Graded/LinearMap` and `Matrix/Alternating` to the weakened hypotheses.
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* refactor(Data/Finset): move the ring-valued powerset sum into `Finset`
+
+Its first explicit argument is a `Finset`, so it belongs in that namespace for dot notation; it is
+`Finset.sum_powerset_neg_one_pow_card_of_ring`, since Mathlib's integer version takes the plain
+name.
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* refactor(Data/Finset): make the ring-valued powerset sum a simp lemma
+
+Like the interval sums beside it, `Finset.sum_powerset_neg_one_pow_card_of_ring` evaluates an
+alternating sum to its normal form `if s = ∅ then 1 else 0`.
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+* refactor(LinearAlgebra/Matrix): state the two-sided product membership over any semiring
+
+Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+---------
+
+Co-authored-by: Claude Opus 5.5 (1M context) <noreply@anthropic.com>
+
+diff --git a/TauCeti/Data/Finset/Basic.lean b/TauCeti/Data/Finset/Basic.lean
+index 87536b3c76..fd2fae3884 100644
+--- a/TauCeti/Data/Finset/Basic.lean
++++ b/TauCeti/Data/Finset/Basic.lean
+@@ -24,6 +24,8 @@ import Mathlib.Tactic.NoncommRing
+ * `TauCeti.card_even_card_finset` and `TauCeti.card_odd_card_finset` count the finsets of a
+   nonempty finite type by the parity of their cardinality: each parity accounts for exactly half
+   of them.
++* `Finset.sum_powerset_neg_one_pow_card_of_ring` evaluates the alternating sum over the subsets of
++  a finset in an arbitrary ring.
+ * `Finset.sum_powerset_neg_one_pow_mul_eq_zero` pairs subsets that differ by one element
+   to cancel a signed sum.
+ * `Finset.sum_Icc_neg_one_pow_card_sub_card_left` and
+@@ -160,6 +162,17 @@ theorem sum_filter_le_sum_filter_le {α M : Type*} [Fintype α] [LE α] [AddComm
+         rw [sum_comm]
+         exact sum_congr rfl fun c _ => (sum_filter _ _).symm
+ 
++/-- **The alternating sum over the subsets of a finset** is `1` for the empty finset and `0`
++otherwise, in an arbitrary ring. Mathlib's `Finset.sum_powerset_neg_one_pow_card` is the case of
++the integers. -/
++@[simp]
++theorem sum_powerset_neg_one_pow_card_of_ring {α R : Type*} [DecidableEq α] [Ring R]
++    (s : Finset α) :
++    ∑ t ∈ s.powerset, (-1 : R) ^ t.card = if s = ∅ then 1 else 0 := by
++  have := congrArg (Int.cast : ℤ → R) (sum_powerset_neg_one_pow_card (x := s))
++  push_cast at this
++  exact this
++
+ /-- **A telescoping signed sum over the subsets of `P` vanishes.** If, for each `i ∈ P`, the
+ summand `g i` changes by `h i` when `i` is adjoined to a set not containing it, then
+ `∑_{T ⊆ P} (-1)^{|T|} (∑_{i ∈ P} g i T + ∑_{i ∈ T} h i T) = 0`: for fixed `i`, the sets `T ∌ i`
+@@ -194,15 +207,12 @@ theorem sum_Icc_neg_one_pow_card_sub_card_left {α R : Type*} [DecidableEq α] [
+       disjoint_sdiff.mono_right (mem_powerset.1 hu)
+     rw [Icc_eq_image_powerset hst, sum_image fun u hu v hv huv => by
+       rw [← union_sdiff_cancel_left (hdisj u hu), huv, union_sdiff_cancel_left (hdisj v hv)]]
+-    have hsum : ∑ u ∈ (t \ s).powerset, (-1 : R) ^ u.card = if t \ s = ∅ then 1 else 0 := by
+-      have := congrArg (Int.cast : ℤ → R) (sum_powerset_neg_one_pow_card (x := t \ s))
+-      push_cast at this
+-      exact this
+     have hcond : t \ s = ∅ ↔ s = t := by
+       rw [sdiff_eq_empty_iff_subset]
+       exact ⟨fun h => subset_antisymm hst h, fun h => h ▸ subset_rfl⟩
+     rw [sum_congr rfl fun u hu => by
+-      rw [card_union_of_disjoint (hdisj u hu), Nat.add_sub_cancel_left], hsum]
++      rw [card_union_of_disjoint (hdisj u hu), Nat.add_sub_cancel_left],
++      sum_powerset_neg_one_pow_card_of_ring]
+     exact if_congr hcond rfl rfl
+   · rw [Icc_eq_empty hst, sum_empty, ite_eq_right_iff.2 fun h => absurd h.le hst]
+ 
+diff --git a/TauCeti/LinearAlgebra/Graded/LinearMap.lean b/TauCeti/LinearAlgebra/Graded/LinearMap.lean
+index ea8be8d5b2..d8ad234c95 100644
+--- a/TauCeti/LinearAlgebra/Graded/LinearMap.lean
++++ b/TauCeti/LinearAlgebra/Graded/LinearMap.lean
+@@ -15,9 +15,10 @@ subobjects. A linear map has degree `q` when it maps everything in the degree-`p
+ source into the degree-`p + q` piece of the target. This is a containment condition, so no
+ direct-sum hypothesis is imposed and a map can be homogeneous of several degrees at once. The
+ families are indexed by an arbitrary `SetLike` type, so the homogeneity predicate and the additive
+-closure lemmas cover gradings by submodules, additive subgroups and additive submonoids alike;
+-`LinearMap.IsHomogeneous.smul` and `LinearMap.homogeneousSubmodule` additionally need the target
+-pieces to be closed under the scalar action, i.e. a submodule-valued grading.
++closure lemmas cover gradings by submodules, additive subgroups and additive submonoids alike.
++`LinearMap.IsHomogeneous.smul` additionally needs the target pieces to be closed under a
++distributive scalar action, and `LinearMap.homogeneousSubmodule` needs them to be additive
++submonoids closed under a module action, i.e. a submodule-valued grading.
+ 
+ The multilinear counterpart, and the degree calculus for substitution, are in
+ `TauCeti.LinearAlgebra.Graded.Multilinear`.
+@@ -134,7 +135,7 @@ variable {R : Type uR} {S : Type*} {ι : Type uι} {M : Type uM} {N : Type uN}
+ 
+ /-- A scalar multiple of a homogeneous linear map has the same degree. -/
+ @[grind ←]
+-theorem IsHomogeneous.smul [Monoid S] [DistribMulAction S N] [SMulCommClass R S N]
++theorem IsHomogeneous.smul [DistribSMul S N] [SMulCommClass R S N]
+     [SMulMemClass σN S N] {f : M →ₗ[R] N} {𝒜 : ι → σM}
+     {ℬ : ι → σN} {q : ι} (hf : IsHomogeneous f 𝒜 ℬ q) (s : S) :
+     IsHomogeneous (s • f) 𝒜 ℬ q := by
+diff --git a/TauCeti/LinearAlgebra/Graded/Multilinear.lean b/TauCeti/LinearAlgebra/Graded/Multilinear.lean
+index 5a4d433ddd..c8ccdb46cd 100644
+--- a/TauCeti/LinearAlgebra/Graded/Multilinear.lean
++++ b/TauCeti/LinearAlgebra/Graded/Multilinear.lean
+@@ -211,7 +211,7 @@ variable {R : Type uR} {S : Type*} {ι : Type uι} {κ : Type uκ}
+ 
+ /-- A scalar multiple of a homogeneous multilinear map has the same degree. -/
+ @[grind ←]
+-theorem IsHomogeneous.smul [Monoid S] [DistribMulAction S N] [SMulCommClass R S N]
++theorem IsHomogeneous.smul [DistribSMul S N] [SMulCommClass R S N]
+     [SMulMemClass σN S N] {f : MultilinearMap R M N}
+     {𝒜 : (i : κ) → ι → σM i} {ℬ : ι → σN} {q : ι}
+     (hf : IsHomogeneous f 𝒜 ℬ q) (s : S) :
+diff --git a/TauCeti/LinearAlgebra/Matrix/Alternating.lean b/TauCeti/LinearAlgebra/Matrix/Alternating.lean
+index 2a6e678256..096d2dcdb3 100644
+--- a/TauCeti/LinearAlgebra/Matrix/Alternating.lean
++++ b/TauCeti/LinearAlgebra/Matrix/Alternating.lean
+@@ -19,7 +19,7 @@ covers every ring of odd characteristic.
+ ## Main results
+ 
+ * `Matrix.transpose_map_of_transpose_eq_neg`: the condition passes to the image of the matrix
+-  under an additive morphism of the value rings.
++  under an additive morphism of the entry types.
+ * `Matrix.diag_eq_zero_of_transpose_eq_neg`: the diagonal vanishes when doubling is injective at
+   zero, with `Matrix.diag_eq_zero_of_transpose_eq_neg_of_charP` reading that off an odd
+   characteristic.
+@@ -34,9 +34,9 @@ namespace Matrix
+ variable {n : Type*} {S T : Type*}
+ 
+ /-- **The condition `Mᵀ = -M` passes to the image of the matrix** under an additive morphism of
+-the value rings. -/
+-theorem transpose_map_of_transpose_eq_neg [AddGroup S] [AddGroup T] {F : Type*} [FunLike F S T]
+-    [AddMonoidHomClass F S T] (f : F) {M : Matrix n n S} (hM : Mᵀ = -M) :
++the entry types. -/
++theorem transpose_map_of_transpose_eq_neg [AddGroup S] [SubtractionMonoid T] {F : Type*}
++    [FunLike F S T] [AddMonoidHomClass F S T] (f : F) {M : Matrix n n S} (hM : Mᵀ = -M) :
+     (M.map f)ᵀ = -M.map f := by
+   ext a b
+   have h := congrFun (congrFun hM a) b
+@@ -44,7 +44,7 @@ theorem transpose_map_of_transpose_eq_neg [AddGroup S] [AddGroup T] {F : Type*}
+   rw [Matrix.transpose_apply, Matrix.neg_apply, Matrix.map_apply, Matrix.map_apply, h, map_neg]
+ 
+ /-- **The diagonal of a matrix equal to the negative of its transpose vanishes**, as soon as zero
+-is the only element of the value ring that doubles to zero. -/
++is the only entry that doubles to zero. -/
+ theorem diag_eq_zero_of_transpose_eq_neg [AddGroup S] {M : Matrix n n S} (hM : Mᵀ = -M)
+     (h2 : ∀ x : S, x + x = 0 → x = 0) (a : n) : M a a = 0 := by
+   refine h2 _ ?_
+@@ -70,7 +70,7 @@ theorem diag_eq_zero_of_transpose_eq_neg_of_charP [Ring S] (p : ℕ) [CharP S p]
+ /-- **Two matrices equal to the negatives of their transposes agree as soon as they agree above
+ the diagonal**, provided both diagonals vanish: the entries below the diagonal are the negatives
+ of their mirror images. -/
+-theorem ext_of_lt_of_transpose_eq_neg [LinearOrder n] [AddGroup S] {M N : Matrix n n S}
++theorem ext_of_lt_of_transpose_eq_neg [LinearOrder n] [Zero S] [Neg S] {M N : Matrix n n S}
+     (hM : Mᵀ = -M) (hN : Nᵀ = -N) (hMd : ∀ a, M a a = 0) (hNd : ∀ a, N a a = 0)
+     (h : ∀ a b : n, a < b → M a b = N a b) : M = N := by
+   have hskew : ∀ K : Matrix n n S, Kᵀ = -K → ∀ a b, K b a = -K a b := by
+diff --git a/TauCeti/LinearAlgebra/Matrix/IdealEntries.lean b/TauCeti/LinearAlgebra/Matrix/IdealEntries.lean
+index 4f4219aa29..954f047ad0 100644
+--- a/TauCeti/LinearAlgebra/Matrix/IdealEntries.lean
++++ b/TauCeti/LinearAlgebra/Matrix/IdealEntries.lean
+@@ -13,19 +13,21 @@ public import Mathlib.RingTheory.Ideal.BigOperators
+ /-!
+ # Matrix entries lying in an ideal
+ 
+-An ideal containing every entry of a matrix contains every entry of any two-sided product
+-formed from it, and every entry of any linear combination of matrices whose entries it
+-contains: each such entry is an `S`-combination of entries of the original matrices.
++A two-sided ideal containing every entry of a matrix contains every entry of any two-sided
++product formed from it, and an ideal contains every entry of any linear combination of matrices
++whose entries it contains: each such entry is an `S`-combination of entries of the original
++matrices.
+ 
+ Nothing here needs invertibility, a square shape, or a diagonal target — only that the products
+-are conformable — so the statements are at `CommSemiring` and rectangular. They are the
+-membership computations a defining-ideal closure proof performs when it propagates a relation
+-through a matrix identity.
++are conformable — so the statements are rectangular. Both hold over any `Semiring`; the
++two-sided product statement asks the ideal to be two-sided (`Ideal.IsTwoSided`), which is
++automatic over a commutative semiring. They are the membership computations a defining-ideal
++closure proof performs when it propagates a relation through a matrix identity.
+ 
+ ## Main results
+ 
+-* `Matrix.mul_mul_apply_mem`: every entry of `P * A * Q` lies in an ideal containing every entry
+-  of `A`.
++* `Matrix.mul_mul_apply_mem`: every entry of `P * A * Q` lies in a two-sided ideal containing
++  every entry of `A`.
+ * `Matrix.sum_smul_apply_mem`: every entry of `∑ a, c a • F a` lies in an ideal containing every
+   entry of every `F a`.
+ -/
+@@ -34,12 +36,12 @@ public section
+ 
+ namespace Matrix
+ 
+-variable {l m n o ι S : Type*} [CommSemiring S]
++variable {l m n o ι S : Type*}
+ 
+-/-- **An ideal containing the entries of a matrix contains the entries of any two-sided product
+-formed from it.** Each entry of `P * A * Q` is an `S`-combination of entries of `A`. -/
+-theorem mul_mul_apply_mem [Fintype m] [Fintype n] {A : Matrix m n S} {I : Ideal S}
+-    (hA : ∀ i j, A i j ∈ I) (P : Matrix l m S) (Q : Matrix n o S) (i : l) (j : o) :
++/-- **A two-sided ideal containing the entries of a matrix contains the entries of any two-sided
++product formed from it.** Each entry of `P * A * Q` is an `S`-combination of entries of `A`. -/
++theorem mul_mul_apply_mem [Semiring S] [Fintype m] [Fintype n] {A : Matrix m n S} {I : Ideal S}
++    [I.IsTwoSided] (hA : ∀ i j, A i j ∈ I) (P : Matrix l m S) (Q : Matrix n o S) (i : l) (j : o) :
+     (P * A * Q) i j ∈ I := by
+   rw [Matrix.mul_apply]
+   refine Ideal.sum_mem _ fun k _ => ?_
+@@ -49,7 +51,7 @@ theorem mul_mul_apply_mem [Fintype m] [Fintype n] {A : Matrix m n S} {I : Ideal
+ 
+ /-- **An ideal containing the entries of a family of matrices contains the entries of every
+ linear combination of them.** -/
+-theorem sum_smul_apply_mem [Fintype ι] {F : ι → Matrix m n S} {I : Ideal S}
++theorem sum_smul_apply_mem [Semiring S] [Fintype ι] {F : ι → Matrix m n S} {I : Ideal S}
+     (hF : ∀ a i j, F a i j ∈ I) (c : ι → S) (i : m) (j : n) :
+     (∑ a, c a • F a) i j ∈ I := by
+   rw [Matrix.sum_apply]
+diff --git a/TauCeti/LinearAlgebra/Matrix/ToLin.lean b/TauCeti/LinearAlgebra/Matrix/ToLin.lean
+index 9024ca8e69..5607ef7cbb 100644
+--- a/TauCeti/LinearAlgebra/Matrix/ToLin.lean
++++ b/TauCeti/LinearAlgebra/Matrix/ToLin.lean
+@@ -42,8 +42,8 @@ namespace TauCeti
+ /-- **A matrix unit acts on a basis by a single coordinate.** The endomorphism attached to
+ `Matrix.single p q v` sends the basis vector indexed by the column `q` to `v • bas p`, and every
+ other basis vector to `0`. -/
+-theorem toLinAlgEquiv_single_apply_basis {R : Type*} [CommRing R] {M : Type*} [AddCommGroup M]
+-    [Module R M] {n : Type*} [Fintype n] [DecidableEq n]
++theorem toLinAlgEquiv_single_apply_basis {R : Type*} [CommSemiring R] {M : Type*}
++    [AddCommMonoid M] [Module R M] {n : Type*} [Fintype n] [DecidableEq n]
+     (bas : Module.Basis n R M) (p q : n) (v : R) (c : n) :
+     Matrix.toLinAlgEquiv bas (Matrix.single p q v) (bas c) =
+       (if q = c then v else 0) • bas p := by
+diff --git a/TauCeti/LinearAlgebra/Multilinear/Polarization.lean b/TauCeti/LinearAlgebra/Multilinear/Polarization.lean
+index 73a65b65ee..92a35c9a4e 100644
+--- a/TauCeti/LinearAlgebra/Multilinear/Polarization.lean
++++ b/TauCeti/LinearAlgebra/Multilinear/Polarization.lean
+@@ -7,8 +7,8 @@ module
+ 
+ public import Mathlib.Algebra.Module.BigOperators
+ public import Mathlib.Data.Fintype.Perm
+-public import Mathlib.Data.Nat.Choose.Sum
+ public import Mathlib.LinearAlgebra.PiTensorProduct.Basic
++import TauCeti.Data.Finset.Basic
+ 
+ /-!
+ # Polarization for multilinear maps
+@@ -23,7 +23,7 @@ of `f` at `m`.
+ Expanding each argument by multilinearity turns the left side into a sum over all functions
+ `g : ι → ι`, weighted by `∑_{S ⊆ (range g)ᶜ} (-1)^{#S}`, which vanishes unless `g` is onto; the
+ surviving terms are the permutations. Nothing is inverted along the way, so the identity holds
+-over an arbitrary commutative ring.
++over an arbitrary ring, commutative or not.
+ 
+ The instance for the tensor power `⨂[R] (_ : ι), M` is recorded here too: there the diagonal
+ values are the pure powers `⨂ₜ i, x`, the tensors with the same vector in every slot.
+@@ -49,7 +49,7 @@ universe u v w z
+ 
+ namespace TauCeti
+ 
+-variable {R : Type u} {ι : Type w} [CommRing R] [DecidableEq ι]
++variable {ι : Type w} [DecidableEq ι]
+ 
+ /-- The functions into a fixed finset, as a filter on all functions. -/
+ private theorem piFinset_const [Fintype ι] (T : Finset ι) :
+@@ -64,20 +64,12 @@ private theorem filter_subset_compl [Fintype ι] (A : Finset ι) :
+   ext S
+   simp [Finset.mem_powerset, Finset.subset_compl_comm]
+ 
+-/-- The alternating sum over the subsets of a finset, in an arbitrary commutative ring. -/
+-private theorem sum_powerset_neg_one_pow_card (A : Finset ι) :
+-    ∑ S ∈ A.powerset, (-1 : R) ^ #S = if A = ∅ then 1 else 0 := by
+-  have := congrArg (Int.cast (R := R)) (Finset.sum_powerset_neg_one_pow_card (x := A))
+-  rw [Int.cast_sum] at this
+-  simpa only [Int.cast_pow, Int.cast_neg, Int.cast_one, apply_ite (Int.cast (R := R)),
+-    Int.cast_zero] using this
+-
+ end TauCeti
+ 
+ namespace MultilinearMap
+ 
+ variable {R : Type u} {M : Type v} {N : Type z} {ι : Type w}
+-variable [CommRing R] [AddCommMonoid M] [Module R M] [AddCommMonoid N] [Module R N]
++variable [Ring R] [AddCommMonoid M] [Module R M] [AddCommMonoid N] [Module R N]
+ variable [Fintype ι] [DecidableEq ι]
+ 
+ /-- **Polarization.** For a multilinear map of `ι` arguments, the alternating sum over the subsets
+@@ -105,7 +97,7 @@ theorem sum_neg_one_pow_card_smul_apply_sum_compl
+       refine Iff.trans ?_ (Finite.surjective_iff_bijective (f := g))
+       simp [Finset.eq_univ_iff_forall, Finset.mem_image, Function.Surjective]
+     rw [← Finset.sum_filter, TauCeti.filter_subset_compl, ← Finset.sum_smul,
+-      TauCeti.sum_powerset_neg_one_pow_card]
++      Finset.sum_powerset_neg_one_pow_card_of_ring]
+     exact congrArg (fun r : R => r • f fun i => m (g i)) (if_congr hiff rfl rfl)
+   have unweight : ∀ g : ι → ι, (if Function.Bijective g then (1 : R) else 0) •
+       f (fun i => m (g i)) = if Function.Bijective g then f (fun i => m (g i)) else 0 := by
+diff --git a/TauCeti/LinearAlgebra/Projection.lean b/TauCeti/LinearAlgebra/Projection.lean
+index 300fc541f2..d061545f20 100644
+--- a/TauCeti/LinearAlgebra/Projection.lean
++++ b/TauCeti/LinearAlgebra/Projection.lean
+@@ -51,7 +51,9 @@ namespace TauCeti
+ 
+ universe u v w
+ 
+-variable {A : Type u} {M : Type v} [Ring A] [AddCommGroup M] [Module A M]
++section Semiring
++
++variable {A : Type u} {M : Type v} [Semiring A] [AddCommMonoid M] [Module A M]
+ variable {ι : Type w} {Q : ι → Submodule A M}
+ 
+ /-- A summand of an internal direct sum decomposition is complementary to the supremum of the other
+@@ -60,6 +62,11 @@ theorem isCompl_biSup_ne (hQi : iSupIndep Q) (hQt : ⨆ i, Q i = ⊤) (i : ι) :
+     IsCompl (Q i) (⨆ j, ⨆ (_ : j ≠ i), Q j) :=
+   ⟨hQi i, codisjoint_iff.mpr (by rw [← hQt]; exact (iSup_split_single Q i).symm)⟩
+ 
++end Semiring
++
++variable {A : Type u} {M : Type v} [Ring A] [AddCommGroup M] [Module A M]
++variable {ι : Type w} {Q : ι → Submodule A M}
++
+ /-- The projection of `M` onto the summand `Q i` of an internal direct sum decomposition, along the
+ supremum of the other summands. -/
+ noncomputable def internalProjection (hQi : iSupIndep Q) (hQt : ⨆ i, Q i = ⊤) (i : ι) :

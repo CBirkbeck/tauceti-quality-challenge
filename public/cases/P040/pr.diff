@@ -1,0 +1,228 @@
+feat: the special isogeny of Sp₄ in characteristic two (#5915)
+
+* feat: the special isogeny of Sp₄ in characteristic two
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* feat: the square of the special isogeny is the Frobenius
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* feat: the special isogeny on the negative simple root subgroups
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* refactor: read the symplectic condition through Mathlib's symplectic group
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* refactor: move the minor API to a general module and add naturality
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* refactor: transport Mathlib's J_squared instead of recomputing it
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* fix: put the minor API in the root Matrix namespace
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* refactor: give the matrix-level special isogeny its Matrix namespace
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* feat: state Cauchy-Binet and the transported form at their natural generality
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* docs: group the square-relation certificates by output row
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01WgwLQSan2dvVkZVX3V4YJX
+
+* refactor: expose the ordered-pair fold and give the adjoint formula its namespace
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MpMHYpsWeZzp6LgXwn87zc
+
+* refactor: name the minor identities after their conclusions
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MpMHYpsWeZzp6LgXwn87zc
+
+* feat: inherit symplectic inverse-closure and round out the minor API
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01MpMHYpsWeZzp6LgXwn87zc
+
+* docs: keep proof narration out of the special-isogeny module docstring
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+
+* refactor: streamline special-isogeny root transports
+
+Replace repeated intermediate equalities with direct transported congruences.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: correct where the characteristic-two hypothesis is used
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+
+* refactor: name the symplectic adjoint transport instead of converting
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+
+---------
+
+Co-authored-by: Kim Morrison <qim.morrison@gmail.com>
+Co-authored-by: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Co-authored-by: Codex <noreply@github.com>
+
+diff --git a/TauCeti/Algebra/Lie/Symplectic/StandardCarrier/SpecialIsogeny.lean b/TauCeti/Algebra/Lie/Symplectic/StandardCarrier/SpecialIsogeny.lean
+index 53718bb2f0..36e5748cbd 100644
+--- a/TauCeti/Algebra/Lie/Symplectic/StandardCarrier/SpecialIsogeny.lean
++++ b/TauCeti/Algebra/Lie/Symplectic/StandardCarrier/SpecialIsogeny.lean
+@@ -178,10 +178,9 @@ theorem specialIsogeny_rootSubgroupPoints_inl_zero (t : K) :
+   apply Subtype.ext
+   rw [coe_specialIsogeny_gl, shortRootUnit_eq,
+     TauCeti.specialIsogeny_differenceShortRootUnit]
+-  have h := congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
+-    (longRootUnit_eq K (t ^ 2))
+-  rw [coe_pointsMulEquivGLSymplecticFin_apply] at h
+-  exact h.symm
++  simpa only [coe_pointsMulEquivGLSymplecticFin_apply] using
++    congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
++      (longRootUnit_eq K (t ^ 2)).symm
+ 
+ /-- The isogeny carries the long simple root subgroup to the short one, keeping the parameter. -/
+ @[simp]
+@@ -191,10 +190,9 @@ theorem specialIsogeny_rootSubgroupPoints_inl_last (t : K) :
+   apply Subtype.ext
+   rw [coe_specialIsogeny_gl, longRootUnit_eq,
+     TauCeti.specialIsogeny_positiveLongRootTransvectionUnit]
+-  have h := congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
+-    (shortRootUnit_eq K t)
+-  rw [coe_pointsMulEquivGLSymplecticFin_apply] at h
+-  exact h.symm
++  simpa only [coe_pointsMulEquivGLSymplecticFin_apply] using
++    congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
++      (shortRootUnit_eq K t).symm
+ 
+ omit [CharP K 2] in
+ private theorem negShortRootUnit_eq (t : K) :
+@@ -227,10 +225,9 @@ theorem specialIsogeny_rootSubgroupPoints_inr_zero (t : K) :
+   apply Subtype.ext
+   rw [coe_specialIsogeny_gl, negShortRootUnit_eq,
+     TauCeti.specialIsogeny_differenceShortRootUnit_one_zero]
+-  have h := congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
+-    (negLongRootUnit_eq K (t ^ 2))
+-  rw [coe_pointsMulEquivGLSymplecticFin_apply] at h
+-  exact h.symm
++  simpa only [coe_pointsMulEquivGLSymplecticFin_apply] using
++    congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
++      (negLongRootUnit_eq K (t ^ 2)).symm
+ 
+ /-- The isogeny on the negative long simple root subgroup. -/
+ @[simp]
+@@ -240,9 +237,8 @@ theorem specialIsogeny_rootSubgroupPoints_inr_last (t : K) :
+   apply Subtype.ext
+   rw [coe_specialIsogeny_gl, negLongRootUnit_eq,
+     TauCeti.specialIsogeny_negativeLongRootTransvectionUnit]
+-  have h := congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
+-    (negShortRootUnit_eq K t)
+-  rw [coe_pointsMulEquivGLSymplecticFin_apply] at h
+-  exact h.symm
++  simpa only [coe_pointsMulEquivGLSymplecticFin_apply] using
++    congrArg (fun x : GLSymplecticFin 2 K => (x : GL (Fin (2 + 2)) K))
++      (negShortRootUnit_eq K t).symm
+ 
+ end TauCeti.SpStd
+diff --git a/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/Basic.lean b/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/Basic.lean
+index fe16537b1f..974bf4e68a 100644
+--- a/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/Basic.lean
++++ b/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/Basic.lean
+@@ -324,6 +324,19 @@ theorem mul_JFin_mul_transpose_of_submatrix_mem_symplecticGroup
+   have h' := congrArg (fun M => M.submatrix finSumFinEquiv.symm finSumFinEquiv.symm) hg
+   simpa only [Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id] using h'
+ 
++variable {m R} in
++/-- The symplectic adjoint, read in Mathlib's sum-indexed coordinates, is the adjoint of the
++reindexed matrix. This is the transport that identifies it with the inverse in
++`Matrix.symplecticGroup`. -/
++theorem submatrix_neg_JFin_mul_transpose_mul_JFin
++    {g : Matrix (Fin (m + m)) (Fin (m + m)) R} :
++    (-(JFin m R * gᵀ * JFin m R)).submatrix finSumFinEquiv finSumFinEquiv =
++      -Matrix.J (Fin m) R * (g.submatrix finSumFinEquiv finSumFinEquiv)ᵀ *
++        Matrix.J (Fin m) R := by
++  rw [Matrix.submatrix_neg, Matrix.neg_mul, Matrix.neg_mul, Matrix.transpose_submatrix,
++    ← JFin_submatrix m (R := R), Matrix.submatrix_mul_equiv, Matrix.submatrix_mul_equiv]
++  rfl
++
+ variable {m R} in
+ /-- **The symplectic adjoint of a matrix preserving the transported alternating form preserves it
+ too.** The adjoint is the inverse, and Mathlib's symplectic matrices are closed under
+@@ -335,10 +348,7 @@ theorem neg_JFin_mul_transpose_mul_JFin_mul_JFin_mul_transpose
+   have hinv := (⟨_, submatrix_mem_symplecticGroup hg⟩ :
+     Matrix.symplecticGroup (Fin m) R)⁻¹.2
+   rw [SymplecticGroup.coe_inv] at hinv
+-  convert hinv using 2
+-  rw [Matrix.submatrix_neg, Matrix.neg_mul, Matrix.neg_mul, Matrix.transpose_submatrix,
+-    ← JFin_submatrix m (R := R), Matrix.submatrix_mul_equiv, Matrix.submatrix_mul_equiv]
+-  rfl
++  rwa [submatrix_neg_JFin_mul_transpose_mul_JFin]
+ 
+ variable {m R} in
+ /-- The column form of the symplectic condition, which is Mathlib's `SymplecticGroup.mem_iff'`
+diff --git a/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/SpecialIsogeny.lean b/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/SpecialIsogeny.lean
+index 47f876d0c6..10c0b4d083 100644
+--- a/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/SpecialIsogeny.lean
++++ b/TauCeti/LinearAlgebra/Matrix/GeneralLinearGroup/Symplectic/SpecialIsogeny.lean
+@@ -42,8 +42,9 @@ first pairs with the third and the second with the fourth, matching
+ Multiplicativity fails in odd characteristic. Expanding a minor of a product over the six index
+ pairs, four terms assemble the product of the two minor matrices and the two carried by the pairs
+ `(0,2)` and `(1,3)` leave `2` times a product of minors. Characteristic two is what kills that
+-remainder, and it is the only place the hypothesis is used, so the construction has no counterpart
+-in odd characteristic.
++remainder, which is why the construction has no counterpart in odd characteristic. It is used
++again in each of the results that follow: that the isogeny commutes with the symplectic adjoint,
++that it carries a symplectic matrix to a symplectic one, and the square relation.
+ 
+ Nothing here concerns fixed points, finiteness or simplicity, and the odd powers `τ ^ (2m+1)` that
+ cut out the Suzuki groups are not taken. Two properties of `τ` are recorded independently of each
+@@ -102,7 +103,7 @@ variable {R : Type u} [CommRing R]
+ /-! ### The standard alternating form in rank two -/
+ 
+ /-- The transported alternating form of `Sp₄`, written out. -/
+-theorem jFin_two_eq : JFin 2 R = !![0, 0, -1, 0; 0, 0, 0, -1; 1, 0, 0, 0; 0, 1, 0, 0] := by
++private theorem jFin_two_eq : JFin 2 R = !![0, 0, -1, 0; 0, 0, 0, -1; 1, 0, 0, 0; 0, 1, 0, 0] := by
+   have hJ : JFin 2 R =
+       (Matrix.J (Fin 2) R).submatrix finSumFinEquiv.symm finSumFinEquiv.symm := by
+     rw [← JFin_submatrix 2 (R := R), Matrix.submatrix_submatrix]
+@@ -168,7 +169,7 @@ open TauCeti
+ variable {R : Type u} [CommRing R] {g : Matrix (Fin 4) (Fin 4) R}
+ 
+ /-- The symplectic adjoint `-(J Mᵀ J)`, written out. -/
+-theorem neg_jFin_mul_transpose_mul_jFin_eq (M : Matrix (Fin 4) (Fin 4) R) :
++private theorem neg_jFin_mul_transpose_mul_jFin_eq (M : Matrix (Fin 4) (Fin 4) R) :
+     -(JFin 2 R * Mᵀ * JFin 2 R) =
+       !![M 2 2, M 3 2, -M 0 2, -M 1 2;
+         M 2 3, M 3 3, -M 0 3, -M 1 3;
+@@ -270,6 +271,7 @@ theorem symplecticSpecialIsogeny_map {S : Type*} [CommRing S] (f : R →+* S)
+ /-! ### The square of the special isogeny -/
+ 
+ /-- **The square of the special isogeny is the Frobenius.** -/
++@[simp]
+ theorem symplecticSpecialIsogeny_symplecticSpecialIsogeny [CharP R 2]
+     (hg : g * JFin 2 R * gᵀ = JFin 2 R) :
+     symplecticSpecialIsogeny (symplecticSpecialIsogeny g) = g.map (· ^ 2) := by

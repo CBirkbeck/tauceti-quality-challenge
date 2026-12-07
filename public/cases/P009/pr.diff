@@ -1,0 +1,280 @@
+refactor: share the half-line exponential-moment bound (#7841)
+
+- add TauCeti.integrable_exp_mul_of_ge, the bounded-below mirror of
+  Mathlib's integrable_exp_mul_of_le, which Mathlib does not carry
+- add not_integrable_exp_mul_of_not_integrable_rpow and its
+  natural-power form, the other half of the exponential-moment domain
+  of a heavy-tailed law on a half-line
+- replace the five bespoke derivations of the first fact in the Pareto,
+  inverse-gamma, log-normal, Fisher-Snedecor and Weibull files; two of
+  them were literal copies of the same reflection workaround
+- replace the three bespoke derivations of the second fact in the
+  Pareto, inverse-gamma and Fisher-Snedecor files
+
+Co-authored-by: Claude Opus 5 <noreply@anthropic.com>
+Co-authored-by: Claude Code <noreply@github.com>
+
+diff --git a/TauCeti/Probability/Distributions/FisherSnedecor/Moments.lean b/TauCeti/Probability/Distributions/FisherSnedecor/Moments.lean
+index ef1141b7be..8b1a2592fc 100644
+--- a/TauCeti/Probability/Distributions/FisherSnedecor/Moments.lean
++++ b/TauCeti/Probability/Distributions/FisherSnedecor/Moments.lean
+@@ -8,6 +8,7 @@ module
+ public import TauCeti.Probability.Distributions.FisherSnedecor.Basic
+ public import Mathlib.Probability.Moments.Variance
+ import TauCeti.Analysis.SpecialFunctions.Beta
++import TauCeti.Probability.Moments.IntegrableExpMul
+ 
+ /-!
+ # Moments of Fisher's F distribution
+@@ -208,10 +209,8 @@ theorem integrable_exp_mul_id_fisherSnedecorMeasure_of_nonpos (m n : ℝ) {t : 
+     Integrable (fun x : ℝ ↦ Real.exp (t * x)) (fisherSnedecorMeasure m n) := by
+   by_cases hmn : 0 < m ∧ 0 < n
+   · let _ := isProbabilityMeasure_fisherSnedecorMeasure hmn.1 hmn.2
+-    have h := integrable_exp_mul_of_le (μ := fisherSnedecorMeasure m n) (X := fun x : ℝ ↦ -x)
+-      (-t) 0 (neg_nonneg.mpr ht) measurable_id.neg.aemeasurable
+-      ((ae_mem_Ioi_fisherSnedecorMeasure m n).mono fun _ hx ↦ neg_nonpos.mpr hx.le)
+-    simpa only [neg_mul_neg] using h
++    exact integrable_exp_mul_of_ge t 0 ht measurable_id.aemeasurable
++      ((ae_mem_Ioi_fisherSnedecorMeasure m n).mono fun _ hx ↦ hx.le)
+   · rw [fisherSnedecorMeasure_of_not_pos hmn]
+     exact integrable_zero_measure
+ 
+@@ -219,12 +218,11 @@ theorem integrable_exp_mul_id_fisherSnedecorMeasure_of_nonpos (m n : ℝ) {t : 
+ theorem not_integrable_exp_mul_id_fisherSnedecorMeasure (hm : 0 < m) (hn : 0 < n)
+     {t : ℝ} (ht : 0 < t) :
+     ¬ Integrable (fun x : ℝ ↦ Real.exp (t * x)) (fisherSnedecorMeasure m n) := by
+-  intro hint
+-  have hpow := integrable_pow_of_integrable_exp_mul ht.ne' hint
+-    (integrable_exp_mul_id_fisherSnedecorMeasure_of_nonpos m n
+-      (by linarith : -t ≤ 0)) ⌈n⌉₊
+-  have hlt := (integrable_pow_fisherSnedecorMeasure_iff hm hn ⌈n⌉₊).1 hpow
+-  exact (not_lt_of_ge (by nlinarith [Nat.le_ceil n])) hlt
++  let _ := isProbabilityMeasure_fisherSnedecorMeasure hm hn
++  refine not_integrable_exp_mul_of_not_integrable_pow ⌈n⌉₊ measurable_id.aemeasurable
++    ((ae_mem_Ioi_fisherSnedecorMeasure m n).mono fun _ hx ↦ hx.le) (fun hpow ↦ ?_) ht
++  exact not_lt_of_ge (by nlinarith [Nat.le_ceil n])
++    ((integrable_pow_fisherSnedecorMeasure_iff hm hn ⌈n⌉₊).1 hpow)
+ 
+ /-- The exponential of a multiple of the identity is integrable under a valid
+ Fisher--Snedecor law exactly when the rate is nonpositive. -/
+diff --git a/TauCeti/Probability/Distributions/InverseGamma.lean b/TauCeti/Probability/Distributions/InverseGamma.lean
+index 0a5881072d..8e98947b6b 100644
+--- a/TauCeti/Probability/Distributions/InverseGamma.lean
++++ b/TauCeti/Probability/Distributions/InverseGamma.lean
+@@ -8,6 +8,8 @@ module
+ public import TauCeti.Probability.Density
+ public import TauCeti.Probability.Distributions.Gamma.Cdf
+ public import TauCeti.Probability.Distributions.Measurability
++
++import TauCeti.Probability.Moments.IntegrableExpMul
+ import Mathlib.MeasureTheory.Function.JacobianOneDim
+ 
+ /-!
+@@ -422,19 +424,16 @@ theorem not_integrable_sq_inverseGammaMeasure (ha : 0 < a) (hr : 0 < r) (h : a 
+ theorem integrable_exp_mul_inverseGammaMeasure (ha : 0 < a) (hr : 0 < r) (ht : t ≤ 0) :
+     Integrable (fun x : ℝ ↦ Real.exp (t * x)) (inverseGammaMeasure a r) := by
+   let _ := isProbabilityMeasure_inverseGammaMeasure ha hr
+-  refine Integrable.mono' (integrable_const 1) (by fun_prop) ?_
+-  filter_upwards [ae_pos_inverseGammaMeasure a r] with x hx
+-  rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
+-  nlinarith [hx.le]
++  exact integrable_exp_mul_of_ge t 0 ht measurable_id.aemeasurable
++    ((ae_pos_inverseGammaMeasure a r).mono fun _ hx ↦ hx.le)
+ 
+ /-- **Positive exponential moments of a valid inverse-gamma law do not exist.** -/
+ theorem not_integrable_exp_mul_inverseGammaMeasure (ha : 0 < a) (hr : 0 < r) (ht : 0 < t) :
+     ¬ Integrable (fun x : ℝ ↦ Real.exp (t * x)) (inverseGammaMeasure a r) := by
+-  intro hint
+-  have hpow := integrable_pow_of_integrable_exp_mul ht.ne' hint
+-    (integrable_exp_mul_inverseGammaMeasure ha hr (by linarith : -t ≤ 0)) ⌈a⌉₊
+-  exact (not_lt_of_ge (Nat.le_ceil a))
+-    ((integrable_pow_inverseGammaMeasure_iff ha hr ⌈a⌉₊).1 hpow)
++  let _ := isProbabilityMeasure_inverseGammaMeasure ha hr
++  refine not_integrable_exp_mul_of_not_integrable_pow ⌈a⌉₊ measurable_id.aemeasurable
++    ((ae_pos_inverseGammaMeasure a r).mono fun _ hx ↦ hx.le) (fun hpow ↦ ?_) ht
++  exact not_lt_of_ge (Nat.le_ceil a) ((integrable_pow_inverseGammaMeasure_iff ha hr ⌈a⌉₊).1 hpow)
+ 
+ /-- **The exact exponential-integrability domain of a valid inverse-gamma law** is the
+ nonpositive half-line. -/
+diff --git a/TauCeti/Probability/Distributions/LogNormal.lean b/TauCeti/Probability/Distributions/LogNormal.lean
+index 70ed15d959..18351673f5 100644
+--- a/TauCeti/Probability/Distributions/LogNormal.lean
++++ b/TauCeti/Probability/Distributions/LogNormal.lean
+@@ -12,6 +12,7 @@ public import TauCeti.Probability.Distributions.Measurability
+ public import Mathlib.Probability.Moments.Variance
+ import Mathlib.MeasureTheory.Function.JacobianOneDim
+ import TauCeti.MeasureTheory.Integral.Bochner.Basic
++import TauCeti.Probability.Moments.IntegrableExpMul
+ 
+ /-!
+ # The log-normal distribution
+@@ -347,11 +348,9 @@ theorem variance_id_logNormalMeasure (m : ℝ) (v : ℝ≥0) :
+ /-- For nonpositive `t` the moment-generating integrand of a log-normal law is bounded by `1` on
+ the support, hence integrable. -/
+ theorem integrable_exp_mul_logNormalMeasure (m : ℝ) (v : ℝ≥0) (ht : t ≤ 0) :
+-    Integrable (fun x => Real.exp (t * x)) (logNormalMeasure m v) := by
+-  refine Integrable.mono' (integrable_const 1) (by fun_prop) ?_
+-  filter_upwards [ae_pos_logNormalMeasure m v] with x hx
+-  rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _), Real.exp_le_one_iff]
+-  nlinarith [hx.le]
++    Integrable (fun x => Real.exp (t * x)) (logNormalMeasure m v) :=
++  integrable_exp_mul_of_ge t 0 ht measurable_id.aemeasurable
++    ((ae_pos_logNormalMeasure m v).mono fun _ hx ↦ hx.le)
+ 
+ /-- The growth statement behind the failure of the positive exponential moments: against the
+ Gaussian exponent `-(x - m) ^ 2 / (2 * v)`, the term `t * exp x` wins for every `t > 0`. -/
+diff --git a/TauCeti/Probability/Distributions/Pareto.lean b/TauCeti/Probability/Distributions/Pareto.lean
+index bfae66ee5a..7abffba93e 100644
+--- a/TauCeti/Probability/Distributions/Pareto.lean
++++ b/TauCeti/Probability/Distributions/Pareto.lean
+@@ -9,6 +9,8 @@ public import Mathlib.Probability.Moments.IntegrableExpMul
+ public import Mathlib.Probability.Moments.Variance
+ public import TauCeti.Probability.Distributions.PDFInstances
+ 
++import TauCeti.Probability.Moments.IntegrableExpMul
++
+ /-!
+ # Elementary theory of the Pareto distribution
+ 
+@@ -243,24 +245,21 @@ theorem integrable_exp_mul_id_paretoMeasure_of_nonpos (ht : 0 < t) (hr : 0 < r)
+     Integrable (fun x : ℝ => Real.exp (u * x)) (paretoMeasure t r) := by
+   let _ : IsProbabilityMeasure (paretoMeasure t r) :=
+     isProbabilityMeasure_paretoMeasure ht hr
+-  apply Integrable.of_bound (by fun_prop) (Real.exp (u * t))
+-  filter_upwards [ae_paretoMeasure_mem_Ici t r] with x hx
+-  rw [Real.norm_eq_abs, abs_of_pos (Real.exp_pos _)]
+-  exact Real.exp_le_exp.mpr (mul_le_mul_of_nonpos_left hx hu)
++  exact TauCeti.integrable_exp_mul_of_ge u t hu measurable_id.aemeasurable
++    (ae_paretoMeasure_mem_Ici t r)
+ 
+ /-- The exponential of a multiple of the identity is integrable under a nondegenerate Pareto
+ law exactly when the rate is nonpositive. -/
+ @[simp]
+ theorem integrable_exp_mul_id_paretoMeasure_iff (ht : 0 < t) (hr : 0 < r) (u : ℝ) :
+     Integrable (fun x : ℝ => Real.exp (u * x)) (paretoMeasure t r) ↔ u ≤ 0 := by
+-  refine ⟨fun h => ?_, integrable_exp_mul_id_paretoMeasure_of_nonpos ht hr⟩
+-  by_contra hu
+-  have hu_pos : 0 < u := lt_of_not_ge hu
+-  have hneg : Integrable (fun x : ℝ => Real.exp (-u * x)) (paretoMeasure t r) :=
+-    integrable_exp_mul_id_paretoMeasure_of_nonpos ht hr (neg_nonpos.mpr hu_pos.le)
+-  have hmoment : Integrable (fun x : ℝ => x ^ r) (paretoMeasure t r) :=
+-    integrable_rpow_of_integrable_exp_mul hu_pos.ne' h hneg hr.le
+-  exact (lt_irrefl r) ((integrable_rpow_paretoMeasure_iff ht hr r).mp hmoment)
++  let _ : IsProbabilityMeasure (paretoMeasure t r) :=
++    isProbabilityMeasure_paretoMeasure ht hr
++  have hmoment : ¬ Integrable (fun x : ℝ => x ^ r) (paretoMeasure t r) := fun h =>
++    lt_irrefl r ((integrable_rpow_paretoMeasure_iff ht hr r).mp h)
++  refine ⟨fun h => not_lt.mp fun hu => ?_, integrable_exp_mul_id_paretoMeasure_of_nonpos ht hr⟩
++  exact TauCeti.not_integrable_exp_mul_of_not_integrable_rpow r measurable_id.aemeasurable
++    (ae_paretoMeasure_mem_Ici t r) hr.le hmoment hu h
+ 
+ /-- The exact exponential-integrability domain of the identity under a nondegenerate Pareto law
+ is the nonpositive half-line. -/
+diff --git a/TauCeti/Probability/Distributions/Weibull/Transforms.lean b/TauCeti/Probability/Distributions/Weibull/Transforms.lean
+index e1eb9f082b..5f5c96bed3 100644
+--- a/TauCeti/Probability/Distributions/Weibull/Transforms.lean
++++ b/TauCeti/Probability/Distributions/Weibull/Transforms.lean
+@@ -11,6 +11,7 @@ public import TauCeti.Probability.Distributions.Weibull.Basic
+ import Mathlib.MeasureTheory.Integral.DominatedConvergence
+ import TauCeti.MeasureTheory.Integral.Bochner.Basic
+ import TauCeti.Probability.Distributions.Exponential
++import TauCeti.Probability.Moments.IntegrableExpMul
+ 
+ /-!
+ # Exponential moments of the Weibull distribution
+@@ -149,11 +150,9 @@ private lemma exp_mul_mul_exp_neg (c t x p : ℝ) :
+ 
+ /-- Every nonpositive exponential rate is integrable under a Weibull measure. -/
+ theorem integrable_exp_mul_id_weibullMeasure_of_nonpos (k lam : ℝ) (ht : t ≤ 0) :
+-    Integrable (fun x : ℝ => Real.exp (t * x)) (weibullMeasure k lam) := by
+-  have h := integrable_exp_mul_of_le (μ := weibullMeasure k lam) (X := fun x : ℝ => -x)
+-    (-t) 0 (neg_nonneg.mpr ht) (measurable_id.neg.aemeasurable)
+-    ((ae_pos_weibullMeasure k lam).mono fun _ hx => neg_nonpos.mpr hx.le)
+-  simpa only [neg_mul_neg] using h
++    Integrable (fun x : ℝ => Real.exp (t * x)) (weibullMeasure k lam) :=
++  integrable_exp_mul_of_ge t 0 ht measurable_id.aemeasurable
++    ((ae_pos_weibullMeasure k lam).mono fun _ hx => hx.le)
+ 
+ private lemma integrable_exp_mul_id_weibullMeasure_of_one_lt_of_scale_pos
+     (hk : 1 < k) (hlam : 0 < lam) (t : ℝ) :
+diff --git a/TauCeti/Probability/Moments/IntegrableExpMul.lean b/TauCeti/Probability/Moments/IntegrableExpMul.lean
+new file mode 100644
+index 0000000000..9365822ac6
+--- /dev/null
++++ b/TauCeti/Probability/Moments/IntegrableExpMul.lean
+@@ -0,0 +1,75 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.Probability.Moments.IntegrableExpMul
++
++import Mathlib.Probability.Moments.Basic
++
++/-!
++# Exponential moments of a statistic that is bounded below
++
++Mathlib's `ProbabilityTheory.integrable_exp_mul_of_le` makes `exp (t * X)` integrable against a
++finite measure when `X` is bounded above and the rate `t` is nonnegative. A law carried by a
++half-line `[b, ∞)` needs the mirror image: `X` bounded below and `t` nonpositive. Both bounds are
++one-sided, so neither statement follows from the two-sided
++`ProbabilityTheory.integrable_exp_mul_of_mem_Icc`.
++
++For such a law the remaining question is which positive rates survive, and that is decided by the
++tail: if `X` already has an infinite moment of some order, then no positive rate is integrable
++either, because an exponential moment on both sides of the origin forces every moment to be
++finite. Combining the two statements gives the exponential-moment domain of a heavy-tailed
++half-line law, which is `Set.Iic 0`.
++
++## Main results
++
++* `TauCeti.integrable_exp_mul_of_ge` — every nonpositive rate is integrable when `X` is bounded
++  below;
++* `TauCeti.not_integrable_exp_mul_of_not_integrable_rpow` and
++  `TauCeti.not_integrable_exp_mul_of_not_integrable_pow` — no positive rate is integrable once a
++  real, respectively natural, moment of `X` fails to exist.
++-/
++
++public section
++
++open MeasureTheory ProbabilityTheory
++
++namespace TauCeti
++
++variable {Ω : Type*} {mΩ : MeasurableSpace Ω} {μ : Measure Ω} {X : Ω → ℝ}
++
++/-- **A nonpositive exponential rate is integrable when the statistic is bounded below.** On
++`b ≤ X` the integrand `exp (t * X)` is at most `exp (t * b)` for `t ≤ 0`, which a finite measure
++integrates. This is the mirror image of `ProbabilityTheory.integrable_exp_mul_of_le`, which bounds
++`X` above and asks for a nonnegative rate. -/
++theorem integrable_exp_mul_of_ge [IsFiniteMeasure μ] (t b : ℝ) (ht : t ≤ 0)
++    (hX : AEMeasurable X μ) (hb : ∀ᵐ ω ∂μ, b ≤ X ω) :
++    Integrable (fun ω ↦ Real.exp (t * X ω)) μ := by
++  have h := integrable_exp_mul_of_le (μ := μ) (X := fun ω ↦ -X ω) (-t) (-b)
++    (neg_nonneg.mpr ht) hX.neg (hb.mono fun _ hω ↦ neg_le_neg hω)
++  simpa only [neg_mul_neg] using h
++
++/-- **A statistic bounded below whose moment of order `q` is infinite has no positive exponential
++moment.** The nonpositive rates cost nothing here, so a positive rate would give exponential
++integrability on both sides of the origin, and that makes every moment finite. -/
++theorem not_integrable_exp_mul_of_not_integrable_rpow [IsFiniteMeasure μ] {b t : ℝ} (q : ℝ)
++    (hX : AEMeasurable X μ) (hb : ∀ᵐ ω ∂μ, b ≤ X ω) (hq : 0 ≤ q)
++    (hmom : ¬ Integrable (fun ω ↦ X ω ^ q) μ) (ht : 0 < t) :
++    ¬ Integrable (fun ω ↦ Real.exp (t * X ω)) μ := fun hexp ↦
++  hmom <| integrable_rpow_of_integrable_exp_mul ht.ne' hexp
++    (integrable_exp_mul_of_ge (-t) b (neg_nonpos.mpr ht.le) hX hb) hq
++
++/-- **A statistic bounded below whose `n`-th moment is infinite has no positive exponential
++moment**, the natural-power form of
++`TauCeti.not_integrable_exp_mul_of_not_integrable_rpow`. -/
++theorem not_integrable_exp_mul_of_not_integrable_pow [IsFiniteMeasure μ] {b t : ℝ} (n : ℕ)
++    (hX : AEMeasurable X μ) (hb : ∀ᵐ ω ∂μ, b ≤ X ω)
++    (hmom : ¬ Integrable (fun ω ↦ X ω ^ n) μ) (ht : 0 < t) :
++    ¬ Integrable (fun ω ↦ Real.exp (t * X ω)) μ := fun hexp ↦
++  hmom <| integrable_pow_of_integrable_exp_mul ht.ne' hexp
++    (integrable_exp_mul_of_ge (-t) b (neg_nonpos.mpr ht.le) hX hb) n
++
++end TauCeti

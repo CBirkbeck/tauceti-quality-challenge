@@ -1,0 +1,575 @@
+feat: pure relative dimension is Zariski-local (#8662)
+
+* feat: pure relative dimension is Zariski-local
+
+Prove that a finitely generated domain over a field has Krull dimension its
+transcendence degree, deduce that nonempty open parts of irreducible closed
+subsets of schemes locally of finite type over a field have full dimension,
+and use this to show that pure relative dimension is local on the target and,
+for morphisms locally of finite type, on the source.
+
+* refactor: export fibre dimension and open-embedding lemmas from RelativeDimension
+
+diff --git a/TauCeti/AlgebraicGeometry/Morphisms/PureRelativeDimension.lean b/TauCeti/AlgebraicGeometry/Morphisms/PureRelativeDimension.lean
+index 171570e6e8..fd036e5b6e 100644
+--- a/TauCeti/AlgebraicGeometry/Morphisms/PureRelativeDimension.lean
++++ b/TauCeti/AlgebraicGeometry/Morphisms/PureRelativeDimension.lean
+@@ -23,7 +23,13 @@ the locally Noetherian fibres. Keeping it in the predicate makes the generally u
+ to `RelativeDimensionLE` available without silently assuming local finite type.
+ 
+ Locally quasi-finite morphisms supply the basic example: their fibres are discrete and therefore
+-pure zero-dimensional. The property is invariant under isomorphisms of arrows.
++pure zero-dimensional. The property is invariant under isomorphisms of arrows and local on the
++target. For morphisms locally of finite type it is also local on the source: the fibres are then
++locally of finite type over a field, where a nonempty open part of an irreducible component has
++the dimension of the component, so pure-dimensionality of a fibre can be tested on an open cover.
++Without the finiteness hypothesis locality on the source fails already for
++`Spec k[x]_(x) → Spec k`: its only fibre is irreducible of dimension one, while its open generic
++point has dimension zero.
+ 
+ ## Main declarations
+ 
+@@ -37,6 +43,12 @@ pure zero-dimensional. The property is invariant under isomorphisms of arrows.
+   morphisms have pure relative dimension zero.
+ * `TauCeti.AlgebraicGeometry.pureRelativeDimension_iff_of_field`: over a field, pure relative
+   dimension is pure dimension of the source together with the dimension bound.
++* `TauCeti.AlgebraicGeometry.pureRelativeDimension_comp_iff_of_injective`: postcomposition with a
++  morphism injective on points does not change pure relative dimension.
++* `TauCeti.AlgebraicGeometry.PureRelativeDimension.isZariskiLocalAtTarget`: locality on the target.
++* `TauCeti.AlgebraicGeometry.PureRelativeDimension.isOpenImmersion_comp` and
++  `TauCeti.AlgebraicGeometry.pureRelativeDimension_iff_of_openCover`: locality on the source for
++  morphisms locally of finite type.
+ 
+ ## References
+ 
+@@ -45,7 +57,7 @@ pure zero-dimensional. The property is invariant under isomorphisms of arrows.
+ 
+ public section
+ 
+-open CategoryTheory AlgebraicGeometry Topology TopologicalSpace
++open CategoryTheory Limits AlgebraicGeometry Topology TopologicalSpace
+ 
+ namespace TauCeti
+ 
+@@ -75,6 +87,34 @@ theorem pureRelativeDimension_iff_relativeDimensionLE_and_isPureDimensional_fibe
+     let _ : RelativeDimensionLE d f := hle
+     exact ⟨fun y ↦ (f.fiberHomeo y).isPureDimensional_iff.mp (hpure y)⟩
+ 
++private theorem preimage_comp (i : Z ⟶ X) (f : X ⟶ Y) (s : Set Y) :
++    (i ≫ f) ⁻¹' s = i ⁻¹' (f ⁻¹' s) := by
++  ext
++  simp
++
++/-- Precomposing with an embedding whose range contains the fibre over `y` does not change that
++fibre up to homeomorphism. -/
++private theorem isPureDimensional_preimage_comp_iff (i : Z ⟶ X) (hi : IsEmbedding i) (f : X ⟶ Y)
++    (y : Y) (hy : f ⁻¹' {y} ⊆ Set.range i) :
++    IsPureDimensional d ↥((i ≫ f) ⁻¹' {y}) ↔ IsPureDimensional d ↥(f ⁻¹' {y}) := by
++  rw [preimage_comp]
++  exact (hi.homeomorphOfSubsetRange hy).isPureDimensional_iff
++
++/-- Postcomposing with a morphism that is injective on points does not change the pure relative
++dimension. -/
++theorem pureRelativeDimension_comp_iff_of_injective (f : X ⟶ Y) (g : Y ⟶ Z)
++    (hg : Function.Injective g) : PureRelativeDimension d (f ≫ g) ↔ PureRelativeDimension d f := by
++  have hpre (y : Y) : (f ≫ g) ⁻¹' {g y} = f ⁻¹' {y} := by
++    ext x
++    simp [hg.eq_iff]
++  simp_rw [pureRelativeDimension_iff, relativeDimensionLE_comp_iff_of_injective f g hg]
++  refine and_congr_right fun _ ↦ ⟨fun h y ↦ hpre y ▸ h (g y), fun h z ↦ ?_⟩
++  by_cases hz : z ∈ Set.range g
++  · obtain ⟨y, rfl⟩ := hz
++    exact hpre y ▸ h y
++  · have : IsEmpty ((f ≫ g) ⁻¹' {z}) := ⟨fun x ↦ hz ⟨f x, by simpa using x.2⟩⟩
++    exact isPureDimensional_of_isEmpty _ _
++
+ namespace PureRelativeDimension
+ 
+ /-- Every scheme-theoretic fibre of a morphism of pure relative dimension `d` is
+@@ -107,25 +147,74 @@ private theorem precomp_iso (e : Z ≅ X) (f : X ⟶ Y) [PureRelativeDimension d
+   rw [hpre]
+   exact hpure
+ 
+-private theorem postcomp_iso (f : X ⟶ Y) (e : Y ≅ Z) [PureRelativeDimension d f] :
+-    PureRelativeDimension d (f ≫ e.hom) := by
+-  refine { toRelativeDimensionLE := inferInstance, isPureDimensional_preimage := fun z ↦ ?_ }
+-  have hpre : (f ≫ e.hom) ⁻¹' {z} = f ⁻¹' {e.inv z} := by
+-    ext x
+-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Scheme.Hom.comp_apply]
+-    exact (e.schemeIsoToHomeo.toEquiv.eq_symm_apply (x := z) (y := f x)).symm
+-  rw [hpre]
+-  exact PureRelativeDimension.isPureDimensional_preimage (f := f) (e.inv z)
+-
+ /-- Having pure relative dimension `d` is invariant under isomorphisms of arrows. -/
+ instance respectsIso (d : ℕ) :
+     MorphismProperty.RespectsIso (@PureRelativeDimension.{u} d) :=
+   MorphismProperty.RespectsIso.mk _
+     (fun e f (_ : PureRelativeDimension d f) ↦ precomp_iso e f)
+-    (fun e f (_ : PureRelativeDimension d f) ↦ postcomp_iso f e)
++    (fun e f (_ : PureRelativeDimension d f) ↦
++      (pureRelativeDimension_comp_iff_of_injective f e.hom e.hom.isEmbedding.injective).mpr ‹_›)
++
++/-- Precomposing a morphism locally of finite type with an open immersion preserves pure relative
++dimension. -/
++instance isOpenImmersion_comp (i : Z ⟶ X) [IsOpenImmersion i] (f : X ⟶ Y)
++    [LocallyOfFiniteType f] [PureRelativeDimension d f] : PureRelativeDimension d (i ≫ f) where
++  isPureDimensional_preimage y := by
++    rw [preimage_comp]
++    exact (isPureDimensional_fiber f y).of_isOpenEmbedding
++      (topologicalKrullDim_fiber_inter_eq f y) (isOpenEmbedding_fiber i f y)
++
++/-- Having pure relative dimension `d` is local on the target. -/
++instance isZariskiLocalAtTarget (d : ℕ) :
++    IsZariskiLocalAtTarget (@PureRelativeDimension.{u} d) := by
++  refine .mk' (fun f U (_ : PureRelativeDimension d f) ↦ ?_) fun f ι U hU hf ↦ ?_
++  · rw [← pureRelativeDimension_comp_iff_of_injective _ U.ι U.ι.isEmbedding.injective,
++      morphismRestrict_ι]
++    refine { isPureDimensional_preimage := fun y ↦ ?_ }
++    by_cases hy : y ∈ U
++    · rw [isPureDimensional_preimage_comp_iff _ (f ⁻¹ᵁ U).ι.isEmbedding f y
++        fun x hx ↦ ⟨⟨x, by simpa [Set.mem_singleton_iff.mp hx] using hy⟩, rfl⟩]
++      exact isPureDimensional_preimage y
++    · -- A point of `f ⁻¹ᵁ U` maps into `U`, so nothing in it lies over `y`.
++      have : IsEmpty (((f ⁻¹ᵁ U).ι ≫ f) ⁻¹' {y}) :=
++        ⟨fun x ↦ hy (by simpa [preimage_comp] using x.2 ▸ x.1.2)⟩
++      exact isPureDimensional_of_isEmpty _ _
++  have : RelativeDimensionLE d f :=
++    IsZariskiLocalAtTarget.of_iSup_eq_top U hU fun i ↦ (hf i).toRelativeDimensionLE
++  refine { isPureDimensional_preimage := fun y ↦ ?_ }
++  obtain ⟨i, hi⟩ := Opens.mem_iSup.mp (hU.symm ▸ trivial : y ∈ iSup U)
++  have : PureRelativeDimension d ((f ⁻¹ᵁ U i).ι ≫ f) := by
++    rw [← morphismRestrict_ι, pureRelativeDimension_comp_iff_of_injective _ _
++      (U i).ι.isEmbedding.injective]
++    exact hf i
++  rw [← isPureDimensional_preimage_comp_iff _ (f ⁻¹ᵁ U i).ι.isEmbedding f y
++    fun x hx ↦ ⟨⟨x, by simpa [Set.mem_singleton_iff.mp hx] using hi⟩, rfl⟩]
++  exact isPureDimensional_preimage y
+ 
+ end PureRelativeDimension
+ 
++/-- A morphism locally of finite type has pure relative dimension `d` exactly when its
++restrictions to the members of an open cover of the source do. -/
++theorem pureRelativeDimension_iff_of_openCover (f : X ⟶ Y) [LocallyOfFiniteType f]
++    (𝒰 : X.OpenCover) : PureRelativeDimension d f ↔ ∀ i, PureRelativeDimension d (𝒰.f i ≫ f) := by
++  refine ⟨fun _ i ↦ inferInstance, fun h ↦ ?_⟩
++  have : RelativeDimensionLE d f :=
++    (IsZariskiLocalAtSource.iff_of_openCover (P := @RelativeDimensionLE d) 𝒰).mpr
++      fun i ↦ (h i).toRelativeDimensionLE
++  refine { isPureDimensional_preimage := fun y ↦ ?_ }
++  -- The fibres of the restrictions are open subspaces covering the fibre of `f`.
++  rw [← (f.fiberHomeo y).isPureDimensional_iff, isPureDimensional_iff_forall_of_isOpenEmbedding
++    (topologicalKrullDim_fiber_inter_eq f y) _ (fun i ↦ isOpenEmbedding_fiber (𝒰.f i) f y)]
++  · intro i
++    rw [← preimage_comp]
++    exact (h i).isPureDimensional_preimage y
++  · intro p
++    obtain ⟨i, z, hz⟩ := 𝒰.exists_eq (f.fiberHomeo y p).1
++    refine ⟨i, ⟨z, by simpa [hz] using (f.fiberHomeo y p).2⟩, ?_⟩
++    apply (f.fiberHomeo y).injective
++    ext
++    simpa using hz
++
+ /-- Over a field, a morphism has pure relative dimension `d` exactly when its source is
+ pure-dimensional of dimension `d` and the morphism has relative dimension at most `d`. -/
+ theorem pureRelativeDimension_iff_of_field {K : Type u} [Field K]
+diff --git a/TauCeti/AlgebraicGeometry/Morphisms/RelativeDimension.lean b/TauCeti/AlgebraicGeometry/Morphisms/RelativeDimension.lean
+index e6f732827c..e9cd1b3c53 100644
+--- a/TauCeti/AlgebraicGeometry/Morphisms/RelativeDimension.lean
++++ b/TauCeti/AlgebraicGeometry/Morphisms/RelativeDimension.lean
+@@ -32,6 +32,11 @@ under base change: `Spec K → Spec k` has relative dimension zero for every fie
+   most `d`.
+ * `TauCeti.AlgebraicGeometry.relativeDimensionLE_iff_topologicalKrullDim_preimage_le`: the
+   condition in terms of set-theoretic fibres.
++* `TauCeti.AlgebraicGeometry.topologicalKrullDim_fiber_inter_eq`: in a fibre of a morphism locally
++  of finite type, a nonempty open part of an irreducible component has the dimension of the
++  component.
++* `TauCeti.AlgebraicGeometry.isOpenEmbedding_fiber`: the fibre of the restriction of a morphism
++  to an open subscheme is an open subspace of the fibre of the morphism.
+ * `TauCeti.AlgebraicGeometry.RelativeDimensionLE.isZariskiLocalAtSource` and
+   `TauCeti.AlgebraicGeometry.RelativeDimensionLE.isZariskiLocalAtTarget`: locality.
+ * `TauCeti.AlgebraicGeometry.RelativeDimensionLE.of_isPullback`: stability under base change of
+@@ -80,6 +85,23 @@ theorem RelativeDimensionLE.mono (f : X ⟶ Y) [RelativeDimensionLE d f] (hde :
+     RelativeDimensionLE e f :=
+   ⟨fun y ↦ (topologicalKrullDim_fiber_le y).trans (mod_cast hde)⟩
+ 
++/-- In a fibre of a morphism locally of finite type, a nonempty open part of an irreducible
++component has the dimension of the component. -/
++theorem topologicalKrullDim_fiber_inter_eq (f : X ⟶ Y) [LocallyOfFiniteType f] (y : Y) :
++    ∀ C ∈ irreducibleComponents (f.fiber y), ∀ U : Set (f.fiber y), IsOpen U →
++      (C ∩ U).Nonempty → topologicalKrullDim ↥(C ∩ U) = topologicalKrullDim C := by
++  intro C hC U hU hCU
++  have : LocallyOfFiniteType (f.fiberToSpecResidueField y) :=
++    inferInstanceAs (LocallyOfFiniteType (pullback.snd f (Y.fromSpecResidueField y)))
++  exact topologicalKrullDim_inter_eq_of_locallyOfFiniteType (K := Y.residueField y)
++    (f.fiberToSpecResidueField y) hC.1 (isClosed_of_mem_irreducibleComponents C hC) hU hCU
++
++/-- The fibre over `y` of the restriction of `f` along an open immersion `i` is an open subspace
++of the scheme-theoretic fibre of `f` over `y`. -/
++theorem isOpenEmbedding_fiber (i : Z ⟶ X) [IsOpenImmersion i] (f : X ⟶ Y) (y : Y) :
++    IsOpenEmbedding ((f.fiberHomeo y).symm ∘ (f ⁻¹' {y}).restrictPreimage i) :=
++  (f.fiberHomeo y).symm.isOpenEmbedding.comp (i.isOpenEmbedding.restrictPreimage _)
++
+ private theorem preimage_comp (i : Z ⟶ X) (f : X ⟶ Y) (s : Set Y) :
+     (i ≫ f) ⁻¹' s = i ⁻¹' (f ⁻¹' s) := by
+   ext
+diff --git a/TauCeti/AlgebraicGeometry/Scheme/KrullDimension.lean b/TauCeti/AlgebraicGeometry/Scheme/KrullDimension.lean
+index 13cc54fbf6..1841cc6585 100644
+--- a/TauCeti/AlgebraicGeometry/Scheme/KrullDimension.lean
++++ b/TauCeti/AlgebraicGeometry/Scheme/KrullDimension.lean
+@@ -24,12 +24,21 @@ case follows by covering `X` with affine opens, whose base changes cover the fib
+ This is the input for the stability of fibrewise dimension bounds of morphisms under base change:
+ the fibre of a base change is the base change of a fibre along an extension of residue fields.
+ 
++On a scheme locally of finite type over a field, a nonempty open part `Z ∩ U` of an irreducible
++closed subset `Z` has the Krull dimension of `Z`. On an affine chart this is the corresponding
++statement for spectra of finitely generated algebras
++(`TauCeti.topologicalKrullDim_inter_eq_of_finiteType`), and `Z` is covered by the charts it meets.
++This is the input for the locality of pure-dimensionality on such schemes.
++
+ ## Main declarations
+ 
+ * `TauCeti.AlgebraicGeometry.topologicalKrullDim_eq_iSup_openCover`: the Krull dimension of a
+   scheme is the supremum of the Krull dimensions of the members of an open cover.
+ * `TauCeti.AlgebraicGeometry.topologicalKrullDim_pullback_Spec_map_of_field`: the Krull dimension
+   of a scheme locally of finite type over a field is invariant under extension of the base field.
++* `TauCeti.AlgebraicGeometry.topologicalKrullDim_inter_eq_of_locallyOfFiniteType`: on a scheme
++  locally of finite type over a field, a nonempty open part of an irreducible closed subset has
++  the dimension of that subset.
+ 
+ ## References
+ 
+@@ -39,7 +48,7 @@ the fibre of a base change is the base change of a fibre along an extension of r
+ 
+ public section
+ 
+-open CategoryTheory Limits AlgebraicGeometry
++open CategoryTheory Limits AlgebraicGeometry Topology
+ 
+ namespace TauCeti
+ 
+@@ -92,6 +101,44 @@ theorem topologicalKrullDim_pullback_Spec_map_of_field {K L : Type u} [Field K]
+   have : LocallyOfFiniteType (X.affineOpenCover.openCover.f i ≫ f) := inferInstance
+   exact topologicalKrullDim_pullback_Spec_of_field (A := X.affineOpenCover.X i) (hg := this) _
+ 
++/-- On a scheme locally of finite type over a field, a nonempty open part `Z ∩ U` of an
++irreducible closed subset `Z` has the Krull dimension of `Z`. -/
++theorem topologicalKrullDim_inter_eq_of_locallyOfFiniteType {K : Type u} [Field K]
++    {X : Scheme.{u}} (f : X ⟶ Spec (.of K)) [LocallyOfFiniteType f] {Z U : Set X}
++    (hZ : IsIrreducible Z) (hZc : IsClosed Z) (hU : IsOpen U) (hZU : (Z ∩ U).Nonempty) :
++    topologicalKrullDim ↥(Z ∩ U) = topologicalKrullDim Z := by
++  refine le_antisymm (IsEmbedding.inclusion Set.inter_subset_left).isInducing.topologicalKrullDim_le
++    ?_
++  let 𝒰 := X.affineOpenCover.openCover
++  have he (i : 𝒰.I₀) : IsOpenEmbedding (𝒰.f i) := (𝒰.f i).isOpenEmbedding
++  -- `Z` is covered by its preimages in the affine charts that meet it.
++  let ι := {i : 𝒰.I₀ // (Z ∩ Set.range (𝒰.f i)).Nonempty}
++  rw [topologicalKrullDim_eq_iSup_of_isOpenEmbedding (Y := fun i : ι ↦ (𝒰.f i.1) ⁻¹' Z)
++    (fun i ↦ Z.restrictPreimage (𝒰.f i.1)) (fun i ↦ (he i.1).restrictPreimage Z) ?_]
++  swap
++  · intro z
++    obtain ⟨i, y, hy⟩ := 𝒰.exists_eq z.1
++    exact ⟨⟨i, z.1, z.2, y, hy⟩, ⟨y, by simp [hy]⟩, Subtype.ext (by simp [hy])⟩
++  refine iSup_le fun ⟨i, hi⟩ ↦ ?_
++  -- Reduce the projection `↑⟨i, hi⟩` to `i`.
++  dsimp only
++  have hft : LocallyOfFiniteType (𝒰.f i ≫ f) := inferInstance
++  obtain ⟨φ, hφ⟩ : ∃ φ, Spec.map φ = 𝒰.f i ≫ f := ⟨_, Spec.map_preimage _⟩
++  let := φ.hom.toAlgebra
++  have : Algebra.FiniteType K (X.affineOpenCover.X i) :=
++    (HasRingHomProperty.Spec_iff (P := @LocallyOfFiniteType) (φ := φ)).mp (hφ ▸ hft)
++  -- Since `Z` is irreducible, the chart meets `Z ∩ U`, and the affine case applies; the
++  -- underlying space of `Spec Aᵢ` is `PrimeSpectrum Aᵢ` by definition.
++  obtain ⟨_, hxZ, ⟨x, rfl⟩, hxU⟩ := hZ.2 _ _ (he i).isOpen_range hU hi hZU
++  calc topologicalKrullDim ↥((𝒰.f i) ⁻¹' Z)
++      = topologicalKrullDim ↥((𝒰.f i) ⁻¹' Z ∩ (𝒰.f i) ⁻¹' U) :=
++        (topologicalKrullDim_inter_eq_of_finiteType K (hZ.preimage (he i) hi)
++          (hZc.preimage (𝒰.f i).continuous) (hU.preimage (𝒰.f i).continuous)
++          ⟨x, hxZ, hxU⟩).symm
++    _ ≤ topologicalKrullDim ↥(Z ∩ U) :=
++        (((he i).isEmbedding.comp IsEmbedding.subtypeVal).codRestrict (Z ∩ U)
++          fun y ↦ y.2).isInducing.topologicalKrullDim_le
++
+ end AlgebraicGeometry
+ 
+ end TauCeti
+diff --git a/TauCeti/RingTheory/KrullDimension/FiniteType.lean b/TauCeti/RingTheory/KrullDimension/FiniteType.lean
+index 52f5ce1f46..8529603f94 100644
+--- a/TauCeti/RingTheory/KrullDimension/FiniteType.lean
++++ b/TauCeti/RingTheory/KrullDimension/FiniteType.lean
+@@ -5,9 +5,12 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
++public import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
+ public import Mathlib.RingTheory.KrullDimension.Field
+ public import Mathlib.RingTheory.KrullDimension.Polynomial
++public import Mathlib.RingTheory.Localization.InvSubmonoid
+ public import Mathlib.RingTheory.NoetherNormalization
++public import Mathlib.RingTheory.Spectrum.Prime.Topology
+ public import Mathlib.RingTheory.TensorProduct.MvPolynomial
+ public import TauCeti.RingTheory.KrullDimension.Integral
+ 
+@@ -25,6 +28,14 @@ under extension of the base field. This is the affine form of the invariance of
+ a scheme locally of finite type over a field under field extension, which is what makes
+ fibrewise dimension bounds on morphisms stable under base change.
+ 
++For a domain `A`, the same Noether normalization identifies `s` with the transcendence degree of
++`A` over `k`: the variables form a transcendence basis because `A` is integral over them. The
++transcendence degree only sees the fraction field, so an algebraic extension of finitely generated
++domains, such as a localization `A[1/f]` with `f ≠ 0`, does not change the Krull dimension.
++Geometrically, a nonempty open part of an irreducible closed subset of `Spec A` has the dimension
++of the whole closed subset; this is what makes pure-dimensionality of schemes locally of finite
++type over a field a local property.
++
+ ## Main results
+ 
+ * `TauCeti.ringKrullDim_eq_of_injective_of_isIntegral_mvPolynomial`: an injective integral map
+@@ -35,10 +46,19 @@ fibrewise dimension bounds on morphisms stable under base change.
+   `dim (K ⊗[k] A) = dim K + dim A` for a Noetherian `k`-algebra `K`.
+ * `TauCeti.ringKrullDim_tensorProduct_field_of_finiteType`: `dim (K ⊗[k] A) = dim A` for a field
+   extension `K / k`.
++* `TauCeti.ringKrullDim_eq_toNat_trdeg`: a finitely generated domain over `k` has Krull dimension
++  its transcendence degree over `k`.
++* `TauCeti.ringKrullDim_eq_of_isAlgebraic`: an algebraic extension of finitely generated domains
++  over `k` preserves the Krull dimension; `TauCeti.ringKrullDim_localization_away` is the case of
++  `A[1/f]` with `f ≠ 0`.
++* `TauCeti.topologicalKrullDim_inter_eq_of_finiteType`: in `Spec A`, a nonempty open part of an
++  irreducible closed subset has the dimension of that subset.
+ 
+ ## References
+ 
+ * [Stacks Project, Tag 00OW](https://stacks.math.columbia.edu/tag/00OW) (Noether normalization)
++* [Stacks Project, Tag 00P0](https://stacks.math.columbia.edu/tag/00P0) (dimension and
++  transcendence degree)
+ -/
+ 
+ public section
+@@ -46,6 +66,7 @@ public section
+ namespace TauCeti
+ 
+ open scoped TensorProduct
++open Topology PrimeSpectrum
+ 
+ variable {k : Type*} [Field k]
+ 
+@@ -100,4 +121,90 @@ theorem ringKrullDim_tensorProduct_field_of_finiteType (K A : Type*) [Field K] [
+   rw [ringKrullDim_tensorProduct_of_isNoetherianRing_of_finiteType, ringKrullDim_eq_zero_of_field,
+     zero_add]
+ 
++variable (k) in
++/-- A finitely generated domain over a field `k` has Krull dimension its transcendence degree over
++`k`. The transcendence degree is finite by `Algebra.trdeg_lt_aleph0_of_finiteType`. -/
++theorem ringKrullDim_eq_toNat_trdeg (A : Type*) [CommRing A] [IsDomain A] [Algebra k A]
++    [Algebra.FiniteType k A] : ringKrullDim A = (Algebra.trdeg k A).toNat := by
++  -- Noether normalization `k[X₁, …, Xₛ] → A` gives `dim A = s`, and the variables form a
++  -- transcendence basis of `A` since `A` is integral, hence algebraic, over them.
++  obtain ⟨s, g, hinj, hint⟩ := exists_integral_inj_algHom_of_fg k A
++  rw [ringKrullDim_eq_of_injective_of_isIntegral_mvPolynomial g hinj hint]
++  algebraize [g.toRingHom]
++  have : FaithfulSMul (MvPolynomial (Fin s) k) A :=
++    (faithfulSMul_iff_algebraMap_injective _ _).2 hinj
++  have h := lift_trdeg_add_eq k (MvPolynomial (Fin s) k) A
++  rw [MvPolynomial.trdeg_of_isDomain, trdeg_eq_zero (R := MvPolynomial (Fin s) k) (A := A)] at h
++  rw [← Cardinal.toNat_lift, ← h]
++  simp
++
++variable (k) in
++/-- An algebraic extension `B / A` of finitely generated domains over a field `k` does not change
++the Krull dimension: both have the transcendence degree of `B` over `k`. -/
++theorem ringKrullDim_eq_of_isAlgebraic (A B : Type*) [CommRing A] [CommRing B] [IsDomain B]
++    [Algebra k A] [Algebra k B] [Algebra A B] [IsScalarTower k A B] [FaithfulSMul A B]
++    [Algebra.IsAlgebraic A B] [Algebra.FiniteType k A] [Algebra.FiniteType k B] :
++    ringKrullDim A = ringKrullDim B := by
++  have : IsDomain A := (FaithfulSMul.algebraMap_injective A B).isDomain (algebraMap A B)
++  have h := lift_trdeg_add_eq k A B
++  rw [trdeg_eq_zero (R := A) (A := B), Cardinal.lift_zero, add_zero] at h
++  rw [ringKrullDim_eq_toNat_trdeg k, ringKrullDim_eq_toNat_trdeg k, ← Cardinal.toNat_lift, h,
++    Cardinal.toNat_lift]
++
++variable (k) in
++/-- Inverting a nonzero element of a finitely generated domain over a field does not change its
++Krull dimension. -/
++theorem ringKrullDim_localization_away {A : Type*} [CommRing A] [IsDomain A] [Algebra k A]
++    [Algebra.FiniteType k A] {f : A} (hf : f ≠ 0) :
++    ringKrullDim (Localization.Away f) = ringKrullDim A := by
++  have hle := powers_le_nonZeroDivisors_of_noZeroDivisors hf
++  have : FaithfulSMul A (Localization.Away f) :=
++    (faithfulSMul_iff_algebraMap_injective _ _).2 (IsLocalization.injective _ hle)
++  have : IsDomain (Localization.Away f) := IsLocalization.isDomain_localization hle
++  have := IsLocalization.isAlgebraic (Localization.Away f) (Submonoid.powers f)
++  exact (ringKrullDim_eq_of_isAlgebraic k A _).symm
++
++variable (k) in
++/-- In the spectrum of a finitely generated algebra over a field, a nonempty open part `Z ∩ U` of
++an irreducible closed subset `Z` has the Krull dimension of `Z`. -/
++theorem topologicalKrullDim_inter_eq_of_finiteType {A : Type*} [CommRing A] [Algebra k A]
++    [Algebra.FiniteType k A] {Z U : Set (PrimeSpectrum A)} (hZ : IsIrreducible Z)
++    (hZc : IsClosed Z) (hU : IsOpen U) (hZU : (Z ∩ U).Nonempty) :
++    topologicalKrullDim ↥(Z ∩ U) = topologicalKrullDim Z := by
++  refine le_antisymm (IsEmbedding.inclusion Set.inter_subset_left).isInducing.topologicalKrullDim_le
++    ?_
++  -- `Z` is the zero locus of a prime `p`, so it is `Spec (A ⧸ p)`; and `Z ∩ U` contains the basic
++  -- open set of some `g ∉ p`, which is `Spec (A ⧸ p)[1/g']` for the image `g'` of `g`.
++  set p := vanishingIdeal Z
++  have := isIrreducible_iff_vanishingIdeal_isPrime.mp hZ
++  have hZp : zeroLocus p = Z := by rw [zeroLocus_vanishingIdeal_eq_closure, hZc.closure_eq]
++  obtain ⟨x, hxZ, hxU⟩ := hZU
++  obtain ⟨_, ⟨g, rfl⟩, hxg, hgU⟩ :=
++    isTopologicalBasis_basic_opens.exists_subset_of_mem_open hxU hU
++  set g' := Ideal.Quotient.mk p g
++  have hg : g' ≠ 0 := by
++    rw [Ne, Ideal.Quotient.eq_zero_iff_mem]
++    exact fun h ↦ hxg ((hZp ▸ hxZ : x ∈ zeroLocus p) h)
++  let i := comap (Ideal.Quotient.mk p)
++  have hi : IsClosedEmbedding i :=
++    isClosedEmbedding_comap_of_surjective _ _ Ideal.Quotient.mk_surjective
++  have hrange : Set.range i = Z := by
++    rw [range_comap_of_surjective _ _ Ideal.Quotient.mk_surjective, Ideal.mk_ker, hZp]
++  let j := comap (algebraMap (A ⧸ p) (Localization.Away g'))
++  have hj : IsOpenEmbedding j := localization_away_isOpenEmbedding _ g'
++  have hsub (y : PrimeSpectrum (Localization.Away g')) : i (j y) ∈ Z ∩ U := by
++    refine ⟨hrange ▸ ⟨_, rfl⟩, hgU ?_⟩
++    have hy : j y ∈ (basicOpen g' : Set (PrimeSpectrum (A ⧸ p))) :=
++      localization_away_comap_range (Localization.Away g') g' ▸ ⟨y, rfl⟩
++    rw [SetLike.mem_coe, mem_basicOpen] at hy ⊢
++    simpa [i, comap_asIdeal] using hy
++  calc topologicalKrullDim Z = topologicalKrullDim (PrimeSpectrum (A ⧸ p)) :=
++        ((hi.isEmbedding.toHomeomorph).trans (Homeomorph.setCongr hrange)).symm.isHomeomorph
++          |>.topologicalKrullDim_eq
++    _ = topologicalKrullDim (PrimeSpectrum (Localization.Away g')) := by
++        rw [PrimeSpectrum.topologicalKrullDim_eq_ringKrullDim,
++          PrimeSpectrum.topologicalKrullDim_eq_ringKrullDim, ringKrullDim_localization_away k hg]
++    _ ≤ topologicalKrullDim ↥(Z ∩ U) :=
++        ((hi.isEmbedding.comp hj.isEmbedding).isInducing.codRestrict hsub).topologicalKrullDim_le
++
+ end TauCeti
+diff --git a/TauCeti/Topology/KrullDimension.lean b/TauCeti/Topology/KrullDimension.lean
+index 25c322eac5..34de10798e 100644
+--- a/TauCeti/Topology/KrullDimension.lean
++++ b/TauCeti/Topology/KrullDimension.lean
+@@ -5,18 +5,20 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
++public import Mathlib.Topology.Homeomorph.Lemmas
+ public import Mathlib.Topology.KrullDimension
+ 
+ /-!
+ # Krull dimension of topological spaces: open covers and closed points
+ 
+-This file records two facts about the topological Krull dimension and the codimension of points.
++This file records facts about the topological Krull dimension and the codimension of points.
+ 
+ The Krull dimension of a space is the supremum of the Krull dimensions of the members of an open
+ cover: an irreducible closed subset meeting an open subset `U` is the closure of its trace on `U`,
+ so every chain of irreducible closed subsets of the whole space restricts to a chain of the same
+ length in any open subset containing a point of its smallest member. For schemes this is what
+-reduces dimension computations to affine opens.
++reduces dimension computations to affine opens. Similarly, the preimage of a set under an
++embedding has the Krull dimension of the part of the set lying in the range.
+ 
+ On a T₀ topological space the specialization order is a partial order, so the codimension
+ `Order.coheight x` of a point is defined: it is the supremum of the lengths of the chains of
+@@ -29,6 +31,8 @@ have codimension at least two.
+ * `TauCeti.topologicalKrullDim_eq_iSup_of_isOpenEmbedding`: the Krull dimension of a space
+   covered by the ranges of open embeddings is the supremum of the Krull dimensions of their
+   domains.
++* `Topology.IsEmbedding.topologicalKrullDim_preimage`: the preimage of a set under an embedding
++  has the Krull dimension of the part of the set in the range.
+ * `TauCeti.isClosed_singleton_of_forall_coheight_le_one_of_coheight_eq_one`: on a T₀ space all
+   of whose points have codimension at most one for the specialization order, a point of
+   codimension one is closed.
+@@ -74,3 +78,15 @@ theorem isClosed_singleton_of_forall_coheight_le_one_of_coheight_eq_one {α : Ty
+   simpa [hx] using Order.coheight_strictAnti (lt_of_le_of_ne hyx hne) (by simp [hx])
+ 
+ end TauCeti
++
++namespace Topology.IsEmbedding
++
++/-- The preimage of a set `Z` under an embedding `e` is homeomorphic to the part of `Z` in the
++range of `e`, so the two have the same Krull dimension. -/
++theorem topologicalKrullDim_preimage {X Y : Type*} [TopologicalSpace X] [TopologicalSpace Y]
++    {e : Y → X} (he : IsEmbedding e) (Z : Set X) :
++    topologicalKrullDim ↥(e ⁻¹' Z) = topologicalKrullDim ↥(Z ∩ Set.range e) := by
++  rw [← Set.preimage_inter_range]
++  exact (he.homeomorphOfSubsetRange Set.inter_subset_right).isHomeomorph.topologicalKrullDim_eq
++
++end Topology.IsEmbedding
+diff --git a/TauCeti/Topology/PureDimension.lean b/TauCeti/Topology/PureDimension.lean
+index 72186b7aef..8b98ff8b53 100644
+--- a/TauCeti/Topology/PureDimension.lean
++++ b/TauCeti/Topology/PureDimension.lean
+@@ -5,7 +5,7 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
+-public import Mathlib.Topology.KrullDimension
++public import TauCeti.Topology.KrullDimension
+ 
+ /-!
+ # Pure-dimensional topological spaces
+@@ -18,12 +18,21 @@ condition in the definition of a morphism of pure relative dimension.
+ The property is invariant under homeomorphisms. A discrete space is pure-dimensional of dimension
+ zero: every irreducible component is nonempty and discrete, hence has Krull dimension zero.
+ 
++Pure dimension is local on spaces in which every nonempty open part `Z ∩ U` of an irreducible
++component `Z` has the Krull dimension of `Z`, such as schemes locally of finite type over a field:
++the irreducible components of an open subspace are the traces of the components of the whole
++space that meet it. Without that hypothesis this fails: the spectrum of a discrete valuation ring
++is irreducible of dimension one, while its generic point is an open subspace of dimension zero.
++
+ ## Main declarations
+ 
+ * `TauCeti.IsPureDimensional`: every irreducible component has the prescribed Krull dimension.
+ * `TauCeti.IsPureDimensional.homeomorph`: invariance under homeomorphisms.
+ * `Homeomorph.isPureDimensional_iff`: a homeomorphism preserves pure dimension.
+ * `TauCeti.isPureDimensional_zero_of_discreteTopology`: discrete spaces have pure dimension zero.
++* `TauCeti.IsPureDimensional.of_isOpenEmbedding` and
++  `TauCeti.isPureDimensional_iff_forall_of_isOpenEmbedding`: locality of pure dimension on spaces
++  whose irreducible components have all nonempty open parts of full dimension.
+ 
+ ## References
+ 
+@@ -86,3 +95,42 @@ theorem isPureDimensional_zero_of_discreteTopology (X : Type*) [TopologicalSpace
+     (@krullDim_nonneg (IrreducibleCloseds Z) _ hnonempty)
+ 
+ end TauCeti
++
++namespace TauCeti
++
++variable {d : ℕ} {X Y : Type*} [TopologicalSpace X] [TopologicalSpace Y]
++
++/-- Let `X` be a space in which every nonempty open part of an irreducible component has the
++Krull dimension of the component. If `X` is pure-dimensional, then so is every open subspace. -/
++theorem IsPureDimensional.of_isOpenEmbedding (hX : IsPureDimensional d X)
++    (hdim : ∀ Z ∈ irreducibleComponents X, ∀ U : Set X, IsOpen U → (Z ∩ U).Nonempty →
++      topologicalKrullDim ↥(Z ∩ U) = topologicalKrullDim Z)
++    {e : Y → X} (he : IsOpenEmbedding e) : IsPureDimensional d Y := by
++  intro C hC
++  -- The component `C` of `Y` is the preimage of the component `Z` of `X` containing its image.
++  obtain ⟨Z, hZ, hCZ⟩ := exists_mem_irreducibleComponents_subset_of_isIrreducible _
++    (hC.1.image e he.continuous.continuousOn)
++  have hne : (Z ∩ Set.range e).Nonempty := by
++    obtain ⟨y, hy⟩ := hC.1.nonempty
++    exact ⟨e y, hCZ ⟨y, hy, rfl⟩, y, rfl⟩
++  rw [hC.eq_of_le (preimage_mem_irreducibleComponents hZ he hne).1 (Set.image_subset_iff.mp hCZ),
++    he.isEmbedding.topologicalKrullDim_preimage, hdim Z hZ _ he.isOpen_range hne, hX Z hZ]
++
++/-- Let `X` be a space in which every nonempty open part of an irreducible component has the
++Krull dimension of the component. Given open embeddings whose ranges cover `X`, the space `X` is
++pure-dimensional exactly when each of their domains is. -/
++theorem isPureDimensional_iff_forall_of_isOpenEmbedding {ι : Type*} {Y : ι → Type*}
++    [∀ i, TopologicalSpace (Y i)]
++    (hdim : ∀ Z ∈ irreducibleComponents X, ∀ U : Set X, IsOpen U → (Z ∩ U).Nonempty →
++      topologicalKrullDim ↥(Z ∩ U) = topologicalKrullDim Z)
++    (e : ∀ i, Y i → X) (he : ∀ i, IsOpenEmbedding (e i))
++    (hcover : ∀ x, ∃ i, x ∈ Set.range (e i)) :
++    IsPureDimensional d X ↔ ∀ i, IsPureDimensional d (Y i) := by
++  refine ⟨fun hX i ↦ hX.of_isOpenEmbedding hdim (he i), fun hY Z hZ ↦ ?_⟩
++  obtain ⟨x, hx⟩ := hZ.1.nonempty
++  obtain ⟨i, hi⟩ := hcover x
++  have hne : (Z ∩ Set.range (e i)).Nonempty := ⟨x, hx, hi⟩
++  rw [← hdim Z hZ _ (he i).isOpen_range hne, ← (he i).isEmbedding.topologicalKrullDim_preimage,
++    hY i _ (preimage_mem_irreducibleComponents hZ (he i) hne)]
++
++end TauCeti

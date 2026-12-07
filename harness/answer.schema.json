@@ -1,0 +1,6 @@
+{"type": "object", "additionalProperties": false, "required": ["changes"],
+ "properties": {"changes": {"type": "array", "maxItems": 5, "items": {
+   "type": "object", "additionalProperties": false, "required": ["declaration", "problem", "fix"],
+   "properties": {"declaration": {"type": "string", "description": "Fully qualified name of the declaration, or the file path for a file-level problem"},
+                  "problem": {"type": "string", "description": "What is wrong, in one or two sentences"},
+                  "fix": {"type": "string", "description": "The change you require, in one or two sentences"}}}}}}

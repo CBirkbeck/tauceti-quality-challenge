@@ -1,0 +1,580 @@
+feat: the measure-contraction property MCP(K, N) (#16655)
+
+This PR adds the measure-contraction property `MCP(K, N)` of a metric-measure space (`TauCeti.MetricMeasureSpace.MeasureContraction`), in the form of Cavalletti–Mondino: for every point `o` of the support of the reference measure `m` and every measurable `A` with `0 < m(A) < ∞`, some dynamic plan concentrated on geodesics carries `m[|A]` at time `0` to `δ_o` at time `1`, and its law at every time `t`, weighted by `τ_{K,N}^{(1-t)}(d(γ₀, γ₁))^N`, is at most `m(A)⁻¹ m`. Since `δ_o` is the target, such a plan is automatically optimal. The PR proves monotonicity in `K`, the Bonnet–Myers diameter bound `diam (supp m) ≤ π √((N - 1) / K)` for `K > 0` (`MeasureContraction.dist_le`, `diam_support_le`, `isBounded_support`), and characterizes the condition for an additive Haar measure on a finite-dimensional real vector space of dimension `n`. It holds for every `K ≤ 0` and `N ≥ n` (`measureContraction_of_nonpos_of_finrank_le`, via the plan moving `m[|A]` along straight segments). `MCP(0, N)` forces `N ≥ n` (`finrank_le_of_measureContraction_zero`), so for `n ≥ 1` `MCP(0, N) ↔ N ≥ n` (`measureContraction_zero_iff_finrank_le`). It fails for every `K > 0` (`not_measureContraction_of_pos`). These are the non-degenerate witness and the sharpness check for the predicate.
+
+Two small supporting lemmas go in their topical homes. `TauCeti.distortionTau_eq_top_of_lt` (in `MetricMeasure/DistortionCoefficient.lean`) says `τ_{K,N}^{(t)}(θ) = ∞` beyond the Bonnet–Myers distance. `MeasureTheory.Measure.map_addHaar_homothety` (in `Measure/Haar/NormedSpace.lean`) says a homothety of ratio `r ≠ 0` pushes an additive Haar measure to its multiple by `|r ^ n|⁻¹`. It is the pushforward companion of Mathlib's `addHaar_image_homothety`.
+
+Roadmap: OptimalTransport
+
+The target is the OptimalTransport README, Layer 14 ("synthetic curvature, nonsmooth heat flow, and optimal maps"), item 2: "Build distortion coefficients, entropy-power functionals, essential nonbranching, measure-contraction properties, ... Define the curvature-dimension conditions `CD(K,N)`, reduced `CD*(K,N)`, and `MCP(K,N)` in the exact finite and infinite-dimensional regimes". The distortion coefficients (`MetricMeasure/DistortionCoefficient.lean`) and `CD(K, ∞)` are on `main`. This PR supplies the `MCP(K, N)` definition, which consumes `TauCeti.distortionTau` and the dynamic plans of `OptimalTransport/DynamicPlan.lean`. The consumer is Layer 14 item 8: "For `1 < N < ∞`, separately add the essentially nonbranching `MCP(K,N)` version" of the nonsmooth optimal-map theorem (Cavalletti–Mondino). The milestone is the named completion target "`CD/RCD`, entropy-as-heat-flow, and nonsmooth map-induced optimal transport". After this PR, item 2 still needs essential nonbranching, the `CD(K, N)` and `CD*(K, N)` definitions (whose entropy-power functional is in the open PR https://github.com/TauCetiProject/TauCeti/pull/16367 "feat: the Rényi entropy functional and its limit to the Boltzmann entropy"), and the bridge lemmas between them and `MCP(K, N)`.
+
+The definition follows Cavalletti–Mondino, *Optimal maps in essentially non-branching spaces*, Commun. Contemp. Math. 19 (2017), Definition 2.4, which is the time reversal of Ohta, *On the measure contraction property of metric measure spaces*, Comment. Math. Helv. 82 (2007), Definition 2.1. The distortion-coefficient convention (infinite beyond the critical distance at every time) is Sturm's, *On the geometry of metric measure spaces. II*, Acta Math. 196 (2006), §5. No Mathlib or external formalization was vendored.
+
+<!--tauceti-target:v1 {"focus":"OptimalTransport","id":"measure-contraction-property"}-->
+
+🤖 Prepared with Claude Code
+
+
+
+
+diff --git a/TauCeti/MeasureTheory/Measure/Haar/NormedSpace.lean b/TauCeti/MeasureTheory/Measure/Haar/NormedSpace.lean
+index d4dec7f1bc..e078b7ce36 100644
+--- a/TauCeti/MeasureTheory/Measure/Haar/NormedSpace.lean
++++ b/TauCeti/MeasureTheory/Measure/Haar/NormedSpace.lean
+@@ -17,7 +17,8 @@ centre. It agrees with the measure of the closed ball, which therefore differs f
+ by a null set. Consequently the ratio of the measures of two closed balls is controlled by the
+ ratio of their radii raised to the dimension, and the part of a ball outside a translate of
+ itself is controlled by the distance between the centres. The measure of an affine image
+-`y + r • S` relative to a ball of radius `r` is that of `S` relative to the unit ball. Comparing
++`y + r • S` relative to a ball of radius `r` is that of `S` relative to the unit ball, and a
++homothety of ratio `r ≠ 0` pushes the measure forward to its multiple by `|r|⁻ⁿ`. Comparing
+ the measure of the image of the closed unit ball under a linear endomorphism `f` with that of the
+ closed ball of radius `‖f‖` bounds `|det f|` by `‖f‖` raised to the dimension.
+ 
+@@ -36,6 +37,8 @@ closed ball of radius `‖f‖` bounds `|det f|` by `‖f‖` raised to the dime
+ * `MeasureTheory.Measure.addHaar_image_add_smul_div_addHaar_closedBall`: the measure of
+   `y + r • S` relative to a closed ball of radius `r > 0` is the measure of `S` relative to the
+   unit ball.
++* `MeasureTheory.Measure.map_addHaar_homothety`: a homothety of nonzero ratio `r` pushes an
++  additive Haar measure to its multiple by `|r ^ n|⁻¹`.
+ * `ContinuousLinearMap.abs_det_le_opNorm_pow`: `|det f| ≤ ‖f‖ ^ n` in dimension `n`.
+ -/
+ 
+@@ -127,6 +130,21 @@ theorem _root_.MeasureTheory.Measure.addHaar_image_add_smul_div_addHaar_closedBa
+     abs_of_pos (pow_pos hr _)]
+   exact ENNReal.mul_div_mul_left _ _ (by simpa using pow_pos hr _) ENNReal.ofReal_ne_top
+ 
++/-- A homothety of nonzero ratio `r` pushes an additive Haar measure to its multiple by
++`|r ^ n|⁻¹`, where `n` is the dimension. -/
++theorem _root_.MeasureTheory.Measure.map_addHaar_homothety
++    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
++    [MeasurableSpace E] [BorelSpace E] (mu : Measure E) [mu.IsAddHaarMeasure]
++    (x : E) {r : ℝ} (hr : r ≠ 0) :
++    mu.map (AffineMap.homothety x r) = ENNReal.ofReal |(r ^ finrank ℝ E)⁻¹| • mu := by
++  have hfun : ⇑(AffineMap.homothety x r) = (x - r • x + ·) ∘ (r • ·) := by
++    ext y
++    rw [AffineMap.homothety_apply, vsub_eq_sub, vadd_eq_add, Function.comp_apply, smul_sub]
++    abel
++  rw [hfun, ← Measure.map_map (measurable_const_add _) (measurable_const_smul _),
++    map_addHaar_smul mu hr, Measure.map_smul _ (measurable_const_add _).aemeasurable,
++    map_add_left_eq_self]
++
+ /-- **The determinant is bounded by the operator norm**: `|det f| ≤ ‖f‖ ^ n` for a linear
+ endomorphism `f` of a real normed space of finite dimension `n`. The image of the closed unit ball
+ under `f` lies in the closed ball of radius `‖f‖`, and its measure is `|det f|` times that of the
+diff --git a/TauCeti/MeasureTheory/OptimalTransport/DynamicPlan.lean b/TauCeti/MeasureTheory/OptimalTransport/DynamicPlan.lean
+index aff9b3da42..06765b2afd 100644
+--- a/TauCeti/MeasureTheory/OptimalTransport/DynamicPlan.lean
++++ b/TauCeti/MeasureTheory/OptimalTransport/DynamicPlan.lean
+@@ -155,6 +155,46 @@ theorem isCoupling_map_timeMarginal (η : Measure C(I, X)) (s t : I) :
+     ⟨ContinuousMap.measurable_eval s, (timeMarginal_def η s).symm⟩
+     ⟨ContinuousMap.measurable_eval t, (timeMarginal_def η t).symm⟩
+ 
++/-- The law at time `t` is monotone in the dynamic plan. -/
++@[gcongr]
++theorem timeMarginal_mono {η η' : Measure C(I, X)} (h : η ≤ η') (t : I) :
++    timeMarginal η t ≤ timeMarginal η' t :=
++  Measure.map_mono h (ContinuousMap.measurable_eval t)
++
++/-- Scaling a dynamic plan by `c` scales its law at every time by `c`. -/
++@[simp]
++theorem timeMarginal_smul (c : ℝ≥0∞) (η : Measure C(I, X)) (t : I) :
++    timeMarginal (c • η) t = c • timeMarginal η t :=
++  Measure.map_smul c (ContinuousMap.measurable_eval t).aemeasurable
++
++/-- The law at time `t` of the image of a measure `μ` under a measurable family of paths `F` is the
++image of `μ` under `a ↦ F a t`. -/
++theorem timeMarginal_map {α : Type*} [MeasurableSpace α] (μ : Measure α) {F : α → C(I, X)}
++    (hF : Measurable F) (t : I) : timeMarginal (μ.map F) t = μ.map fun a ↦ F a t :=
++  Measure.map_map (ContinuousMap.measurable_eval t) hF
++
++/-- A measurable property holds almost everywhere for the law at time `t` exactly when almost
++every path has it at time `t`. -/
++theorem ae_timeMarginal_iff {η : Measure C(I, X)} {t : I} {p : X → Prop}
++    (hp : MeasurableSet {x | p x}) : (∀ᵐ x ∂timeMarginal η t, p x) ↔ ∀ᵐ γ ∂η, p (γ t) :=
++  ae_map_iff (ContinuousMap.measurable_eval t).aemeasurable hp
++
++/-- If the law at time `t` is the Dirac mass at `x`, almost every path passes through `x` at
++time `t`. -/
++theorem ae_eq_of_timeMarginal_eq_dirac [MeasurableSingletonClass X] {η : Measure C(I, X)} {t : I}
++    {x : X} (h : timeMarginal η t = dirac x) : ∀ᵐ γ ∂η, γ t = x :=
++  (ae_timeMarginal_iff (p := (· = x)) (measurableSet_singleton x)).1
++    (h ▸ (ae_dirac_iff (measurableSet_singleton x)).2 rfl)
++
++/-- If the density `w` equals `c` at almost every path lying in `s` at time `t`, then the law at
++time `t` of `η` weighted by `w` gives `s` the mass `c * η {γ | γ t ∈ s}`. -/
++theorem timeMarginal_withDensity_apply_of_ae_eq {η : Measure C(I, X)} {w : C(I, X) → ℝ≥0∞}
++    {c : ℝ≥0∞} {t : I} {s : Set X} (hs : MeasurableSet s) (hw : ∀ᵐ γ ∂η, γ t ∈ s → w γ = c) :
++    timeMarginal (η.withDensity w) t s = c * η {γ | γ t ∈ s} := by
++  have hS : MeasurableSet {γ : C(I, X) | γ t ∈ s} := ContinuousMap.measurable_eval t hs
++  rw [timeMarginal_apply _ t hs, withDensity_apply _ hS, setLIntegral_congr_fun_ae hS hw,
++    setLIntegral_const]
++
+ section Polish
+ 
+ open TauCeti (geodesicPaths isClosed_geodesicPaths isClosed_setOf_mem_geodesicPaths_endpoints)
+diff --git a/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/DistortionCoefficient.lean b/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/DistortionCoefficient.lean
+index 0eff099ec8..0639186898 100644
+--- a/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/DistortionCoefficient.lean
++++ b/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/DistortionCoefficient.lean
+@@ -69,6 +69,8 @@ decreases, as in the implication from `CD(K, N)` to `CD(K', N)` for `K' ≤ K`.
+ * `TauCeti.distortionSigma_eq_top_iff`, `TauCeti.distortionTau_eq_top_iff`: for `N > 0`,
+   `σ_{K,N}^{(t)}(θ)` is infinite exactly when `N π² ≤ K θ²`; for `N > 1`, `τ_{K,N}^{(t)}(θ)`
+   is infinite exactly when `(N - 1) π² ≤ K θ²`.
++* `TauCeti.distortionTau_eq_top_of_lt`: for `K > 0`, `τ_{K,N}^{(t)}(θ)` is infinite beyond the
++  Bonnet–Myers distance `π √((N - 1) / K)`.
+ * `TauCeti.distortionSigma_time_one`, `TauCeti.distortionTau_time_one`: below the critical
+   distance both coefficients equal `1` at time `1`.
+ 
+@@ -392,6 +394,19 @@ theorem distortionTau_eq_top_iff (hN : 1 < N) :
+   rw [distortionTau_of_one_lt hN hπ, ENNReal.mul_eq_top] at h
+   simp [ENNReal.rpow_eq_top_iff, hσ, hN₀, hN₀.not_gt, hNi.not_gt] at h
+ 
++/-- For `K > 0`, the coefficient `τ_{K,N}^{(t)}(θ)` is infinite beyond the Bonnet–Myers distance
++`π √((N - 1) / K)`, which is `0` for `N ≤ 1`. -/
++theorem distortionTau_eq_top_of_lt (hK : 0 < K) (h : π * √((N - 1) / K) < θ) :
++    distortionTau K N t θ = ⊤ := by
++  have hθ : 0 < θ := (by positivity : 0 ≤ π * √((N - 1) / K)).trans_lt h
++  rcases lt_or_ge 1 N with hN | hN
++  · refine distortionTau_eq_top_of_le hN ?_
++    have hsq := pow_lt_pow_left₀ h (by positivity) two_ne_zero
++    rw [mul_pow, Real.sq_sqrt (div_nonneg (sub_pos.2 hN).le hK.le), mul_div_assoc', div_lt_iff₀ hK]
++      at hsq
++    linarith
++  · rw [distortionTau_of_le_one hN, ite_eq_left (by positivity)]
++
+ /-- Below the critical distance, `τ_{K,N}^{(1)}(θ) = 1`. -/
+ @[simp]
+ theorem distortionTau_time_one (h : K * θ ^ 2 < (N - 1) * π ^ 2) :
+diff --git a/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/MeasureContraction.lean b/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/MeasureContraction.lean
+new file mode 100644
+index 0000000000..97a06266b4
+--- /dev/null
++++ b/TauCeti/MeasureTheory/OptimalTransport/MetricMeasure/MeasureContraction.lean
+@@ -0,0 +1,316 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
++public import Mathlib.Probability.ConditionalProbability
++public import TauCeti.MeasureTheory.OptimalTransport.DynamicPlan
++public import TauCeti.MeasureTheory.OptimalTransport.MetricMeasure.Basic
++public import TauCeti.MeasureTheory.OptimalTransport.MetricMeasure.DistortionCoefficient
++import TauCeti.MeasureTheory.Measure.Haar.NormedSpace
++
++/-!
++# The measure-contraction property `MCP(K, N)`
++
++Let `M` be a metric-measure space (`TauCeti.MetricMeasureSpace`): a complete separable metric
++space `X` with its Borel structure and a reference measure `m` finite on bounded sets. For a
++curvature bound `K : ℝ` and a dimension bound `N : ℝ`, `M` has the *measure-contraction property*
++`MCP(K, N)` of Ohta and Sturm when the reference measure contracts towards every point of its
++support at least as fast as in the model space of curvature `K / (N - 1)` and dimension `N`.
++In the form of Cavalletti–Mondino used here: for every `o` in the support of `m` and every
++measurable `A` with `0 < m(A) < ∞`, the normalised restriction `m[|A] = m(A)⁻¹ m|_A` is joined to
++the Dirac mass `δ_o` by a dynamic plan `η` concentrated on geodesics such that, for every time
++`t ∈ [0, 1]`,
++
++`(e_t)_# (τ_{K,N}^{(1-t)}(d(γ₀, γ₁))^N η(dγ)) ≤ m(A)⁻¹ m`,
++
++where `e_t` evaluates a path at time `t` and `τ_{K,N}` is the distortion coefficient
++`TauCeti.distortionTau`. In words: the mass of `A`, transported along geodesics to `o` and
++weighted by the distortion coefficient, never piles up above the reference measure. Since the
++target is a Dirac mass, the only coupling of `m[|A]` and `δ_o` is their product, so every
++dynamic plan concentrated on geodesics with these two time marginals is an optimal one; no
++separate optimality requirement is needed. Ohta states the condition with the time reversed,
++starting from `δ_o` at time `0`; the two forms agree after reversing the paths.
++
++The coefficient `τ_{K,N}^{(s)}(θ)` is infinite for `K > 0` and `θ` beyond the Bonnet–Myers
++distance `π √((N - 1) / K)`, at every time `s`, following Sturm. With this convention the
++condition at time `t = 0` already forces the **Bonnet–Myers diameter bound**: under `MCP(K, N)`
++with `K > 0` and `N > 0`, any two points of the support of `m` are at distance at most
++`π √((N - 1) / K)` (`TauCeti.MetricMeasureSpace.MeasureContraction.dist_le`).
++
++On a finite-dimensional real normed space `E` of dimension `n ≥ 1` with an additive Haar measure,
++the plan moving `m[|A]` along straight segments to `o` shows that `MCP(K, N)` holds for every
++`K ≤ 0` and `N ≥ n`; conversely the time marginals of any plan from the unit ball to `0` are
++carried by smaller balls, so `MCP(0, N)` forces `N ≥ n`. Thus Haar measure on `E` satisfies
++`MCP(0, N)` exactly when `N ≥ n`
++(`TauCeti.MetricMeasureSpace.measureContraction_zero_iff_finrank_le`), and `MCP(K, N)` for no
++`K > 0` and `N > 0`, its support being unbounded.
++
++## Main definitions
++
++* `TauCeti.MetricMeasureSpace.MeasureContraction M K N`: the measure-contraction property
++  `MCP(K, N)` of the metric-measure space `M`.
++
++## Main statements
++
++* `TauCeti.MetricMeasureSpace.MeasureContraction.mono`: for `N ≥ 0`, `MCP(K, N)` implies
++  `MCP(K', N)` whenever `K' ≤ K`.
++* `TauCeti.MetricMeasureSpace.MeasureContraction.dist_le`,
++  `TauCeti.MetricMeasureSpace.MeasureContraction.diam_support_le`: the Bonnet–Myers diameter
++  bound `diam (supp m) ≤ π √((N - 1) / K)` under `MCP(K, N)` with `K > 0` and `N > 0`.
++* `TauCeti.MetricMeasureSpace.measureContraction_of_nonpos_of_finrank_le`: Haar measure on a real
++  vector space of dimension `n ≥ 1` satisfies `MCP(K, N)` for `K ≤ 0` and `N ≥ n`.
++* `TauCeti.MetricMeasureSpace.finrank_le_of_measureContraction_zero`,
++  `TauCeti.MetricMeasureSpace.measureContraction_zero_iff_finrank_le`: Haar measure on a real
++  vector space of dimension `n` satisfies `MCP(0, N)` only for `N ≥ n`, and, for `n ≥ 1`, exactly
++  then.
++* `TauCeti.MetricMeasureSpace.not_measureContraction_of_pos`: Haar measure on a nontrivial real
++  vector space satisfies `MCP(K, N)` for no `K > 0` and `N > 0`.
++
++## References
++
++* S. Ohta, *On the measure contraction property of metric measure spaces*, Comment. Math. Helv.
++  82 (2007), 805–828, Definition 2.1.
++* K.-T. Sturm, *On the geometry of metric measure spaces. II*, Acta Math. 196 (2006), 133–177,
++  §5.
++* F. Cavalletti and A. Mondino, *Optimal maps in essentially non-branching spaces*, Commun.
++  Contemp. Math. 19 (2017), 1750007, Definition 2.4.
++-/
++
++public section
++
++noncomputable section
++
++open MeasureTheory ProbabilityTheory Set Metric Module
++open scoped ENNReal unitInterval Real
++
++namespace TauCeti
++
++namespace MetricMeasureSpace
++
++variable {X : Type*} [MetricSpace X] [MeasurableSpace X] [CompleteSpace X]
++  [SecondCountableTopology X] [BorelSpace X] {M : MetricMeasureSpace X} {K K' N : ℝ}
++
++/-- The **measure-contraction property** `MCP(K, N)` of Ohta and Sturm, in the form of
++Cavalletti–Mondino: for every point `o` of the support of the reference measure `m` and every
++measurable `A` with `0 < m(A) < ∞`, some dynamic plan `η` concentrated on geodesics has law
++`m[|A] = m(A)⁻¹ m|_A` at time `0` and law `δ_o` at time `1`, and for every time `t` the law at
++time `t` of `η` weighted by `τ_{K,N}^{(1-t)}(d(γ₀, γ₁))^N` is at most `m(A)⁻¹ m`.
++
++Such a plan is automatically optimal, since `m[|A]` and `δ_o` have only one coupling. -/
++def MeasureContraction (M : MetricMeasureSpace X) (K N : ℝ) : Prop :=
++  ∀ o ∈ M.support, ∀ A : Set X, MeasurableSet A → 0 < M.reference A → M.reference A < ∞ →
++    ∃ η : Measure C(I, X), (∀ᵐ γ ∂η, γ ∈ geodesicPaths X) ∧
++      η.timeMarginal 0 = M.reference[|A] ∧ η.timeMarginal 1 = Measure.dirac o ∧
++      ∀ t : I, (η.withDensity fun γ ↦
++        distortionTau K N (1 - t) (dist (γ 0) (γ 1)) ^ N).timeMarginal t ≤
++          (M.reference A)⁻¹ • M.reference
++
++/-- The measure-contraction property `MCP(K, N)`, unfolded. -/
++theorem measureContraction_iff : M.MeasureContraction K N ↔
++    ∀ o ∈ M.support, ∀ A : Set X, MeasurableSet A → 0 < M.reference A → M.reference A < ∞ →
++      ∃ η : Measure C(I, X), (∀ᵐ γ ∂η, γ ∈ geodesicPaths X) ∧
++        η.timeMarginal 0 = M.reference[|A] ∧ η.timeMarginal 1 = Measure.dirac o ∧
++        ∀ t : I, (η.withDensity fun γ ↦
++          distortionTau K N (1 - t) (dist (γ 0) (γ 1)) ^ N).timeMarginal t ≤
++            (M.reference A)⁻¹ • M.reference :=
++  Iff.rfl
++
++/-- `MCP(K, N)` implies `MCP(K', N)` for every `K' ≤ K`, when `N ≥ 0`: the distortion coefficient
++increases with the curvature bound. -/
++theorem MeasureContraction.mono (h : M.MeasureContraction K N) (hK : K' ≤ K) (hN : 0 ≤ N) :
++    M.MeasureContraction K' N := by
++  intro o ho A hA hpos hfin
++  obtain ⟨η, hgeo, h₀, h₁, hle⟩ := h o ho A hA hpos hfin
++  refine ⟨η, hgeo, h₀, h₁, fun t ↦
++    (Measure.timeMarginal_mono (withDensity_mono (ae_of_all _ fun γ ↦ ?_)) t).trans (hle t)⟩
++  exact ENNReal.rpow_le_rpow (distortionTau_left_monotone (sub_nonneg.2 (unitInterval.le_one t))
++    (sub_le_self _ (unitInterval.nonneg t)) hK) hN
++
++/-- **The Bonnet–Myers diameter bound under `MCP(K, N)`.** If `M` satisfies `MCP(K, N)` with
++`K > 0` and `N > 0`, any two points of the support of the reference measure are at distance at
++most `π √((N - 1) / K)`. -/
++theorem MeasureContraction.dist_le (h : M.MeasureContraction K N) (hK : 0 < K) (hN : 0 < N)
++    {x y : X} (hx : x ∈ M.support) (hy : y ∈ M.support) : dist x y ≤ π * √((N - 1) / K) := by
++  by_contra! hlt
++  -- Transport a small ball about `y` to `x`: all its points are beyond the Bonnet–Myers distance.
++  set r := (dist x y - π * √((N - 1) / K)) / 2 with hr_def
++  have hr : 0 < r := by linarith
++  have hA : MeasurableSet (ball y r) := measurableSet_ball
++  have hpos : 0 < M.reference (ball y r) := (M.mem_support_iff y).1 hy _ (ball_mem_nhds y hr)
++  have hfin : M.reference (ball y r) < ∞ := M.finite_bounded _ isBounded_ball
++  obtain ⟨η, -, h₀, h₁, hle⟩ := h x hx _ hA hpos hfin
++  -- The distortion weight is infinite on almost every path starting in the ball.
++  have hτ : ∀ᵐ γ ∂η, γ 0 ∈ ball y r →
++      distortionTau K N (1 - ((0 : I) : ℝ)) (dist (γ 0) (γ 1)) ^ N = ⊤ := by
++    filter_upwards [Measure.ae_eq_of_timeMarginal_eq_dirac h₁] with γ hγ₁ hγ₀
++    rw [mem_ball] at hγ₀
++    rw [hγ₁, distortionTau_eq_top_of_lt hK, ENNReal.top_rpow_of_pos hN]
++    linarith [dist_triangle x (γ 0) y, dist_comm x (γ 0)]
++  have hηS : η {γ : C(I, X) | γ 0 ∈ ball y r} = 1 := by
++    rw [← Measure.timeMarginal_apply η 0 hA, h₀, cond_apply_self hpos.ne' hfin.ne]
++  -- At time `0`, the weighted law gives infinite mass to the ball, which has mass `1` on the right.
++  have hball := Measure.le_iff'.1 (hle 0) (ball y r)
++  rw [Measure.timeMarginal_withDensity_apply_of_ae_eq hA hτ, hηS, mul_one, Measure.smul_apply,
++    smul_eq_mul, ENNReal.inv_mul_cancel hpos.ne' hfin.ne] at hball
++  exact ENNReal.one_ne_top (top_le_iff.1 hball)
++
++/-- **The Bonnet–Myers diameter bound under `MCP(K, N)`**, for `K > 0` and `N > 0`: the support of
++the reference measure has diameter at most `π √((N - 1) / K)`. -/
++theorem MeasureContraction.diam_support_le (h : M.MeasureContraction K N) (hK : 0 < K)
++    (hN : 0 < N) : diam M.support ≤ π * √((N - 1) / K) :=
++  diam_le_of_forall_dist_le (by positivity) fun _ hx _ hy ↦ h.dist_le hK hN hx hy
++
++/-- Under `MCP(K, N)` with `K > 0` and `N > 0`, the support of the reference measure is bounded. -/
++theorem MeasureContraction.isBounded_support (h : M.MeasureContraction K N) (hK : 0 < K)
++    (hN : 0 < N) : Bornology.IsBounded M.support :=
++  isBounded_iff.2 ⟨_, fun _ hx _ hy ↦ h.dist_le hK hN hx hy⟩
++
++section Euclidean
++
++variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
++
++variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] {M : MetricMeasureSpace E}
++  [M.reference.IsAddHaarMeasure]
++
++/-- For a ratio `0 < s ≤ 1` and `N ≥ n`, the image of `m[|A]` under the homothety of ratio `s`
++towards `o`, weighted by `s^N`, is at most `m(A)⁻¹ m`: the homothety multiplies volumes by `sⁿ`. -/
++private theorem rpow_smul_map_cond_homothety_le {s : ℝ} (hs₀ : 0 < s) (hs₁ : s ≤ 1)
++    (hN : (finrank ℝ E : ℝ) ≤ N) (o : E) (A : Set E) :
++    ENNReal.ofReal s ^ N • M.reference[|A].map (AffineMap.homothety o s) ≤
++      (M.reference A)⁻¹ • M.reference := by
++  have hmeas : Measurable (AffineMap.homothety o s) :=
++    (AffineMap.homothety_continuous o s).measurable
++  -- The weight `s^N` compensates the volume factor `s^(-n)` since `N ≥ n`.
++  have hc : ENNReal.ofReal s ^ N * ENNReal.ofReal |(s ^ finrank ℝ E)⁻¹| ≤ 1 := by
++    rw [abs_of_pos (by positivity), ENNReal.ofReal_rpow_of_pos hs₀,
++      ← ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_le_one, ← Real.rpow_natCast,
++      ← Real.rpow_neg hs₀.le, ← Real.rpow_add hs₀]
++    exact Real.rpow_le_one hs₀.le hs₁ (by linarith)
++  refine Measure.le_iff'.2 fun S ↦ ?_
++  calc (ENNReal.ofReal s ^ N • M.reference[|A].map (AffineMap.homothety o s)) S
++      = ENNReal.ofReal s ^ N * ((M.reference A)⁻¹ *
++          (M.reference.restrict A).map (AffineMap.homothety o s) S) := by
++        rw [ProbabilityTheory.cond, Measure.map_smul _ hmeas.aemeasurable, Measure.smul_apply,
++          Measure.smul_apply, smul_eq_mul, smul_eq_mul]
++    _ ≤ ENNReal.ofReal s ^ N * ((M.reference A)⁻¹ *
++          M.reference.map (AffineMap.homothety o s) S) := by
++        gcongr
++        exact Measure.restrict_le_self
++    _ = (M.reference A)⁻¹ *
++          ((ENNReal.ofReal s ^ N * ENNReal.ofReal |(s ^ finrank ℝ E)⁻¹|) * M.reference S) := by
++        rw [Measure.map_addHaar_homothety _ _ hs₀.ne', Measure.smul_apply, smul_eq_mul]
++        ring
++    _ ≤ (M.reference A)⁻¹ * (1 * M.reference S) := by gcongr
++    _ = ((M.reference A)⁻¹ • M.reference) S := by
++        rw [one_mul, Measure.smul_apply, smul_eq_mul]
++
++/-- **Haar measure satisfies `MCP(K, N)` for `K ≤ 0` and `N ≥ n`.** On a real vector space of
++finite dimension `n ≥ 1`, an additive Haar reference measure satisfies `MCP(K, N)` for every
++`K ≤ 0` and `N ≥ n`. The plan moves `m[|A]` along straight segments to `o`; its law at time `t`
++is the image of `m[|A]` under the homothety of ratio `1 - t` towards `o`. -/
++theorem measureContraction_of_nonpos_of_finrank_le [Nontrivial E] (hK : K ≤ 0)
++    (hN : (finrank ℝ E : ℝ) ≤ N) : M.MeasureContraction K N := by
++  have hN₀ : 0 < N := (Nat.cast_pos.2 finrank_pos).trans_le hN
++  intro o _ A hA hpos hfin
++  have hseg : Measurable fun y : E ↦ segmentPath (y, o) :=
++    (segmentPath.continuous.comp (continuous_id.prodMk continuous_const)).measurable
++  have hprob : IsProbabilityMeasure M.reference[|A] :=
++    cond_isProbabilityMeasure_of_finite hpos.ne' hfin.ne
++  -- The law at time `t` of the segment plan is the image of `m[|A]` under the homothety.
++  have hmarg (t : I) : (M.reference[|A].map fun y ↦ segmentPath (y, o)).timeMarginal t =
++      M.reference[|A].map (AffineMap.homothety o (1 - (t : ℝ))) := by
++    rw [Measure.timeMarginal_map _ hseg]
++    congr 1
++    ext y
++    rw [segmentPath_apply, AffineMap.homothety_eq_lineMap, AffineMap.lineMap_apply_one_sub]
++  refine ⟨M.reference[|A].map fun y ↦ segmentPath (y, o), ?_, ?_, ?_, fun t ↦ ?_⟩
++  · exact (ae_map_iff hseg.aemeasurable isClosed_geodesicPaths.measurableSet).2
++      (ae_of_all _ fun y ↦ segmentPath_mem_geodesicPaths (y, o))
++  · simp [hmarg]
++  · rw [hmarg]
++    simp only [Icc.coe_one, sub_self, AffineMap.homothety_zero, AffineMap.coe_const]
++    exact (Measure.map_const _ o).trans (by simp)
++  -- The weight is at most its flat value `(1 - t)^N`.
++  have hweight : (M.reference[|A].map fun y ↦ segmentPath (y, o)).withDensity
++      (fun γ ↦ distortionTau K N (1 - t) (dist (γ 0) (γ 1)) ^ N) ≤
++      ENNReal.ofReal (1 - t) ^ N • M.reference[|A].map fun y ↦ segmentPath (y, o) := by
++    rw [← withDensity_const]
++    exact withDensity_mono (ae_of_all _ fun γ ↦ ENNReal.rpow_le_rpow (distortionTau_le_ofReal
++      (sub_nonneg.2 (unitInterval.le_one t)) (sub_le_self _ (unitInterval.nonneg t)) hK) hN₀.le)
++  refine (Measure.timeMarginal_mono hweight t).trans ?_
++  rw [Measure.timeMarginal_smul, hmarg]
++  rcases (unitInterval.le_one t).lt_or_eq with ht | ht
++  · exact rpow_smul_map_cond_homothety_le (sub_pos.2 ht) (sub_le_self _ (unitInterval.nonneg t))
++      hN o A
++  · simp only [ht, sub_self, ENNReal.ofReal_zero, ENNReal.zero_rpow_of_pos hN₀, zero_smul]
++    exact Measure.zero_le _
++
++/-- **`MCP(0, N)` forces `N ≥ n` for Haar measure.** If an additive Haar reference measure on a
++real vector space of finite dimension `n` satisfies `MCP(0, N)`, then `N ≥ n`. At time `1 / 2`,
++any plan from the closed unit ball to `0` has its law carried by the ball of radius `1 / 2`, of
++relative volume `2^(-n)`, while the weight is `2^(-N)`. -/
++theorem finrank_le_of_measureContraction_zero (h : M.MeasureContraction 0 N) :
++    (finrank ℝ E : ℝ) ≤ N := by
++  have hA : MeasurableSet (closedBall (0 : E) 1) := measurableSet_closedBall
++  have hpos : 0 < M.reference (closedBall (0 : E) 1) :=
++    measure_closedBall_pos M.reference 0 one_pos
++  have hfin : M.reference (closedBall (0 : E) 1) < ∞ := M.finite_bounded _ isBounded_closedBall
++  have h0 : (0 : E) ∈ M.support := by
++    rw [support_def, Measure.support_eq_univ]
++    exact mem_univ 0
++  obtain ⟨η, hgeo, h₀, h₁, hle⟩ := h 0 h0 _ hA hpos hfin
++  have hprob : IsProbabilityMeasure M.reference[|closedBall (0 : E) 1] :=
++    cond_isProbabilityMeasure_of_finite hpos.ne' hfin.ne
++  have hη : η univ = 1 := by
++    have := Measure.timeMarginal_apply η 0 MeasurableSet.univ
++    rw [h₀, measure_univ] at this
++    simpa using this.symm
++  let _ : IsProbabilityMeasure η := ⟨hη⟩
++  set t : I := ⟨1 / 2, by norm_num, by norm_num⟩
++  have hS : MeasurableSet {γ : C(I, E) | γ t ∈ closedBall (0 : E) (1 / 2)} :=
++    ContinuousMap.measurable_eval t measurableSet_closedBall
++  -- Almost every path is in the ball of radius `1 / 2` at time `1 / 2`.
++  have hηS : η {γ : C(I, E) | γ t ∈ closedBall (0 : E) (1 / 2)} = 1 := by
++    rw [← hη, ← ae_iff_measure_eq hS.nullMeasurableSet]
++    have h0 : ∀ᵐ γ ∂η, γ 0 ∈ closedBall (0 : E) 1 :=
++      (Measure.ae_timeMarginal_iff (p := (· ∈ closedBall (0 : E) 1)) hA).1
++        (h₀ ▸ ae_cond_mem hA)
++    filter_upwards [hgeo, h0, Measure.ae_eq_of_timeMarginal_eq_dirac h₁] with γ hγ hγ₀ hγ₁
++    have ht : |(t : ℝ) - ((1 : I) : ℝ)| = 1 / 2 := by norm_num [t]
++    rw [mem_closedBall, ← hγ₁, mem_geodesicPaths_iff.1 hγ t 1, hγ₁, ht]
++    rw [mem_closedBall] at hγ₀
++    linarith
++  have hball := Measure.le_iff'.1 (hle t) (closedBall 0 (1 / 2))
++  simp only [distortionTau_zero_left] at hball
++  rw [Measure.timeMarginal_withDensity_apply_of_ae_eq measurableSet_closedBall
++      (ae_of_all _ fun _ _ ↦ rfl), hηS, mul_one, Measure.smul_apply, smul_eq_mul,
++    Measure.addHaar_closedBall' _ _ (r := 1 / 2) (by norm_num), mul_left_comm,
++    ENNReal.inv_mul_cancel hpos.ne' hfin.ne, mul_one] at hball
++  rw [show 1 - ((t : ℝ)) = 1 / 2 by norm_num [t], ENNReal.ofReal_rpow_of_pos (by norm_num),
++    ENNReal.ofReal_le_ofReal_iff (by positivity), ← Real.rpow_natCast] at hball
++  exact (Real.rpow_le_rpow_left_iff_of_base_lt_one (by norm_num) (by norm_num)).1 hball
++
++/-- **Haar measure satisfies `MCP(0, N)` exactly when `N ≥ n`.** On a real vector space of finite
++dimension `n ≥ 1`, an additive Haar reference measure satisfies `MCP(0, N)` if and only if
++`N ≥ n`. -/
++theorem measureContraction_zero_iff_finrank_le [Nontrivial E] :
++    M.MeasureContraction 0 N ↔ (finrank ℝ E : ℝ) ≤ N :=
++  ⟨finrank_le_of_measureContraction_zero, measureContraction_of_nonpos_of_finrank_le le_rfl⟩
++
++/-- Haar measure on a nontrivial real vector space of finite dimension satisfies `MCP(K, N)` for
++no `K > 0` and `N > 0`: its support is the whole unbounded space, against the Bonnet–Myers
++bound. -/
++theorem not_measureContraction_of_pos [Nontrivial E] (hK : 0 < K) (hN : 0 < N) :
++    ¬M.MeasureContraction K N := fun h ↦
++  NormedSpace.unbounded_univ ℝ E (by
++    simpa only [support_def, Measure.support_eq_univ] using h.isBounded_support hK hN)
++
++end Euclidean
++
++end MetricMeasureSpace
++
++end TauCeti
+diff --git a/TauCeti/MeasureTheory/OptimalTransport/Wasserstein/Geodesic.lean b/TauCeti/MeasureTheory/OptimalTransport/Wasserstein/Geodesic.lean
+index 59b9821c67..cc0d14b43e 100644
+--- a/TauCeti/MeasureTheory/OptimalTransport/Wasserstein/Geodesic.lean
++++ b/TauCeti/MeasureTheory/OptimalTransport/Wasserstein/Geodesic.lean
+@@ -285,29 +285,25 @@ theorem WassersteinSpace.exists_isGeodesicSegment_map_smul_add_smul {μ ν : Was
+       ((γ t : ProbabilityMeasure E) : Measure E) = π.map fun z ↦ (1 - t) • z.1 + t • z.2 := by
+   have : IsProbabilityMeasure π := hπ.isProbabilityMeasure
+   -- The plan, lifted to the affine segments joining its pairs of points.
+-  let seg : E × E → C(I, E) := fun z ↦ ⟨fun t ↦ AffineMap.lineMap z.1 z.2 (t : ℝ), by fun_prop⟩
+-  have hseg : Measurable seg :=
+-    (ContinuousMap.continuous_of_continuous_uncurry _ <| by
+-      simp only [seg, ContinuousMap.coe_mk, AffineMap.lineMap_apply_module]
+-      fun_prop).measurable
+-  have hη : ∀ᵐ γ ∂π.map seg, γ ∈ geodesicPaths E :=
+-    (ae_map_iff hseg.aemeasurable isClosed_geodesicPaths.measurableSet).2 <| .of_forall fun z ↦
+-      mem_geodesicPaths_iff.2 fun s t ↦ by simp [seg, dist_lineMap_lineMap, Real.dist_eq]
+-  have hmarg (t : I) : (π.map seg).timeMarginal t =
++  have hseg : Measurable (segmentPath : E × E → C(I, E)) := segmentPath.continuous.measurable
++  have hη : ∀ᵐ γ ∂π.map segmentPath, γ ∈ geodesicPaths E :=
++    (ae_map_iff hseg.aemeasurable isClosed_geodesicPaths.measurableSet).2 <|
++      .of_forall segmentPath_mem_geodesicPaths
++  have hmarg (t : I) : (π.map segmentPath).timeMarginal t =
+       π.map fun z ↦ (1 - (t : ℝ)) • z.1 + (t : ℝ) • z.2 := by
+-    rw [Measure.timeMarginal_def, Measure.map_map (ContinuousMap.measurable_eval t) hseg]
++    rw [Measure.timeMarginal_map _ hseg]
+     congr 1
+     ext z
+-    simp [seg, AffineMap.lineMap_apply_module]
+-  have hend : (π.map seg).endpointLaw = π := by
++    simp [AffineMap.lineMap_apply_module]
++  have hend : (π.map segmentPath).endpointLaw = π := by
+     rw [Measure.endpointLaw_def, Measure.map_map
+       ((ContinuousMap.measurable_eval 0).prodMk (ContinuousMap.measurable_eval 1)) hseg]
+     convert Measure.map_id
+-    ext z <;> simp [seg]
+-  have h0 : (π.map seg).timeMarginal 0 = ((μ : ProbabilityMeasure E) : Measure E) := by
++    ext z <;> simp
++  have h0 : (π.map segmentPath).timeMarginal 0 = ((μ : ProbabilityMeasure E) : Measure E) := by
+     rw [hmarg, ← hπ.fst_eq]
+     simp [Measure.fst]
+-  have h1 : (π.map seg).timeMarginal 1 = ((ν : ProbabilityMeasure E) : Measure E) := by
++  have h1 : (π.map segmentPath).timeMarginal 1 = ((ν : ProbabilityMeasure E) : Measure E) := by
+     rw [hmarg, ← hπ.snd_eq]
+     simp [Measure.snd]
+   obtain ⟨γ, hγ, hγt⟩ := WassersteinSpace.exists_isGeodesicSegment_timeMarginal hη h0 h1
+diff --git a/TauCeti/Topology/MetricSpace/GeodesicPath.lean b/TauCeti/Topology/MetricSpace/GeodesicPath.lean
+index 5b037e38b2..c79343343c 100644
+--- a/TauCeti/Topology/MetricSpace/GeodesicPath.lean
++++ b/TauCeti/Topology/MetricSpace/GeodesicPath.lean
+@@ -5,6 +5,7 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
++public import Mathlib.Analysis.Convex.PathConnected
+ public import TauCeti.Topology.MetricSpace.Length
+ 
+ /-!
+@@ -28,6 +29,8 @@ in optimal transport.
+ ## Main definitions
+ 
+ * `TauCeti.geodesicPaths X`: the geodesic segments of `X`, as a subset of `C(I, X)`.
++* `TauCeti.segmentPath`: the affine segments of a real normed space, as a continuous map from
++  pairs of endpoints to path space.
+ 
+ ## Main results
+ 
+@@ -39,6 +42,8 @@ in optimal transport.
+ * `TauCeti.isClosed_geodesicPaths`: the geodesic paths form a closed subset of path space.
+ * `TauCeti.isClosed_setOf_mem_geodesicPaths_endpoints`: on a metric space, the relation between a
+   pair of points and the geodesic paths joining them is closed.
++* `TauCeti.segmentPath_mem_geodesicPaths`: the affine segments of a real normed space are geodesic
++  paths.
+ 
+ ## References
+ 
+@@ -128,4 +133,34 @@ theorem isClosed_setOf_mem_geodesicPaths_endpoints :
+ 
+ end Metric
+ 
++section Normed
++
++variable {E : Type*} [SeminormedAddCommGroup E] [NormedSpace ℝ E]
++
++/-- The affine segments of a real normed space, as a continuous map from pairs of endpoints to path
++space: `segmentPath z` is Mathlib's `Path.segment z.1 z.2`, the path
++`t ↦ AffineMap.lineMap z.1 z.2 t` from `z.1` to `z.2`, depending continuously on both endpoints. -/
++def segmentPath : C(E × E, C(I, E)) :=
++  ContinuousMap.curry
++    ⟨fun p : (E × E) × I ↦ Path.segment p.1.1 p.1.2 p.2, by
++      simp only [Path.segment_apply, AffineMap.lineMap_apply_module]
++      fun_prop⟩
++
++/-- `segmentPath z` is Mathlib's straight-line path `Path.segment z.1 z.2`, so the `Path.segment`
++API applies to it. -/
++theorem segmentPath_eq_segment (z : E × E) :
++    segmentPath z = (Path.segment z.1 z.2 : C(I, E)) :=
++  (rfl)
++
++@[simp]
++theorem segmentPath_apply (z : E × E) (t : I) :
++    segmentPath z t = AffineMap.lineMap z.1 z.2 (t : ℝ) :=
++  Path.segment_apply z.1 z.2 t
++
++/-- The affine segments of a real normed space are geodesic paths. -/
++theorem segmentPath_mem_geodesicPaths (z : E × E) : segmentPath z ∈ geodesicPaths E :=
++  fun s t ↦ by simp [dist_lineMap_lineMap, Real.dist_eq]
++
++end Normed
++
+ end TauCeti

@@ -1,0 +1,493 @@
+feat: make the Künneth short exact sequence natural (#15524)
+
+This PR makes the Künneth short exact sequence natural. For chain maps `φ : K ⟶ K'` and `ψ : L ⟶ L'` of complexes of modules, where `L` and `L'` satisfy the projectivity hypotheses of the sequence, the map `Hₘ₊₁(K ⊗ L) ⟶ ⨁_{p+q=m} Tor₁(Hₚ(K), H_q(L))` commutes with the induced maps (`HomologicalComplex.homologyToTor_naturality`). It follows that the singular map `Hₘ₊₁(X × Y; M ⊗ N) ⟶ ⨁ Tor₁(Hₚ(X; M), H_q(Y; N))` is natural in both spaces (`TopCat.singularHomologyToTor_naturality`) and in both coefficient modules (`TopCat.singularHomologyToTor_coefficient_naturality`). The Künneth map was already natural (`HomologicalComplex.homologyKunneth_naturality`, `TopCat.singularHomologyKunneth_naturality`), so now both maps of the sequence are natural.
+
+The proof reduces to naturality of the monomorphism `homologyTorToHomologyQuotient` that characterizes `homologyToTor` (`HomologicalComplex.homologyTorToHomologyQuotient_naturality`). A chain map `ψ : L ⟶ L'` induces a morphism of cycle sequences `0 ⟶ Z(L) ⟶ L ⟶ L / Z(L) ⟶ 0` (the new `HomologicalComplex.cyclesComplexShortComplexMap`, with its component lemmas). That morphism induces a morphism of the projective presentations `0 ⟶ H_{q+1}(L / Z(L)) ⟶ H_q(Z(L)) ⟶ H_q(L) ⟶ 0`, and the existing lemmas `Tor_obj_map_comp_torOneIsoKernel_hom` and `Tor_map_app_comp_torOneIsoKernel_hom` make the identification of `Tor₁` with a kernel natural in both variables. The remaining step is naturality of the Künneth isomorphism for `K ⊗ (L / Z(L))`, the degree shift and the sign `(-1)ᵖ`. The mathematics is Weibel, Theorem 3.6.3, and Hatcher, Theorem 3B.6, which are already cited in both files.
+
+Roadmap target: [AlgebraicTopology/README.md](https://github.com/TauCetiProject/TauCetiRoadmap/blob/main/AlgebraicTopology/README.md), Stage 5, item 1: "For a PID, and more generally a hereditary commutative coefficient ring, prove the natural short exact sequence from that tensor sum to product homology and then to `directSum_(i+j=n-1) Tor^R_1(H_i(X;R),H_j(Y;R))`". The sequence and its exactness are on `main` (`TopCat.singularHomologyKunnethShortComplex_shortExact`), but its module docstring said that naturality of `TopCat.singularHomologyToTor` was not proved. This PR proves it and updates that docstring. Splitting the sequence is in flight separately (https://github.com/TauCetiProject/TauCeti/pull/15512 "feat: split the Künneth short exact sequence") and does not overlap with this PR. After this PR, the PID Künneth sequence part of item 1 still needs the splitting (that open PR) and a record that no splitting is natural. The general-ring Tor spectral sequence also remains.
+
+Files changed:
+- `TauCeti/Algebra/Homology/CyclesComplex.lean`: `cyclesComplexShortComplexMap` and its component lemmas.
+- `TauCeti/Algebra/Homology/Monoidal/Homology/Kunneth/Sequence.lean`: the algebraic naturality.
+- `TauCeti/AlgebraicTopology/Singular/Kunneth/Sequence.lean`: the singular corollaries.
+
+Roadmap: AlgebraicTopology
+
+<!--tauceti-target:v1 {"focus":"AlgebraicTopology","id":"kunneth-sequence-naturality"}-->
+
+🤖 Prepared with Claude Code
+
+Co-authored-by: Kim Morrison <kim@tqft.net>
+
+
+diff --git a/TauCeti/Algebra/Homology/CyclesComplex.lean b/TauCeti/Algebra/Homology/CyclesComplex.lean
+index 4b1ae8e124..f0b5da4010 100644
+--- a/TauCeti/Algebra/Homology/CyclesComplex.lean
++++ b/TauCeti/Algebra/Homology/CyclesComplex.lean
+@@ -19,11 +19,11 @@ exact sequence of complexes
+ 
+ `0 ⟶ Z(K) ⟶ K ⟶ K / Z(K) ⟶ 0`
+ 
+-(`K.cyclesComplexShortComplex`).  It is split in each degree when the cycles of `K` split off its
+-terms, as happens for a complex of projective modules over a principal ideal domain.  The map it
+-induces on homology from `K` to `K / Z(K)` vanishes, so in its long exact homology sequence the
+-map induced by the inclusion of the cycles is an epimorphism and the connecting morphisms are
+-monomorphisms.
++(`K.cyclesComplexShortComplex`), functorial in `K`.  It is split in each degree when the cycles
++of `K` split off its terms, as happens for a complex of projective modules over a principal ideal
++domain.  The map it induces on homology from `K` to `K / Z(K)` vanishes, so in its long exact
++homology sequence the map induced by the inclusion of the cycles is an epimorphism and the
++connecting morphisms are monomorphisms.
+ 
+ Tensoring this sequence with a second complex compares the homology of a tensor product with
+ tensor products of homology, which is how it enters the Künneth formula.
+@@ -33,6 +33,8 @@ tensor products of homology, which is how it enters the Künneth formula.
+ * `HomologicalComplex.cyclesComplex`, `HomologicalComplex.cyclesCokernelComplex` and
+   `HomologicalComplex.cyclesComplexShortComplex`: the complexes and the short complex.
+ * `HomologicalComplex.cyclesComplexShortComplex_shortExact`: it is short exact.
++* `HomologicalComplex.cyclesComplexShortComplexMap`: the morphism of short complexes induced by a
++  chain map.
+ * `HomologicalComplex.homologyMap_cyclesComplexShortComplex_g`: the projection is zero on
+   homology.
+ * `HomologicalComplex.isZero_homology_cyclesComplexShortComplex_X₃_zero`: for a chain complex
+@@ -153,6 +155,68 @@ instance mono_δ_cyclesComplexShortComplex {i j : ι} (hij : c.Rel i j) :
+   (K.cyclesComplexShortComplex_shortExact.homology_exact₃ i j hij).mono_g
+     (K.homologyMap_cyclesComplexShortComplex_g i)
+ 
++section Map
++
++variable {K} {L : HomologicalComplex C c} (φ : K ⟶ L)
++
++/-- A chain map `φ : K ⟶ L` induces a morphism from the cycle sequence
++`0 ⟶ Z(K) ⟶ K ⟶ K / Z(K) ⟶ 0` to `0 ⟶ Z(L) ⟶ L ⟶ L / Z(L) ⟶ 0`: it is `φ` on the middle terms,
++and the maps induced by `φ` on cycles and on their cokernels on the outer terms. -/
++def cyclesComplexShortComplexMap : K.cyclesComplexShortComplex ⟶ L.cyclesComplexShortComplex where
++  τ₁ :=
++    { f i := cyclesMap φ i
++      comm' _ _ _ := comp_zero.trans zero_comp.symm }
++  τ₂ := φ
++  τ₃ :=
++    { f i := cokernel.map (K.iCycles i) (L.iCycles i) (cyclesMap φ i) (φ.f i) (by simp)
++      comm' _ _ _ := comp_zero.trans zero_comp.symm }
++  comm₁₂ := by ext; simp [cyclesComplexShortComplex]
++  comm₂₃ := by ext; simp [cyclesComplexShortComplex]
++
++/-- In each degree, the morphism of cycle sequences induced by `φ` is the induced map on cycles
++on the first terms. -/
++@[simp]
++lemma cyclesComplexShortComplexMap_τ₁_f (i : ι) :
++    (cyclesComplexShortComplexMap φ).τ₁.f i =
++      eqToHom (by simp) ≫ cyclesMap φ i ≫ eqToHom (by simp) :=
++  (Category.comp_id _).symm.trans (Category.id_comp _).symm
++
++/-- On the middle terms, the morphism of cycle sequences induced by `φ` is `φ`. -/
++@[simp]
++lemma cyclesComplexShortComplexMap_τ₂ :
++    (cyclesComplexShortComplexMap φ).τ₂ =
++      eqToHom K.cyclesComplexShortComplex_X₂ ≫ φ ≫ eqToHom L.cyclesComplexShortComplex_X₂.symm :=
++  (Category.comp_id _).symm.trans (Category.id_comp _).symm
++
++/-- In each degree, the morphism of cycle sequences induced by `φ` is the induced map on the
++cokernels of the inclusions of the cycles on the last terms. -/
++@[simp]
++lemma cyclesComplexShortComplexMap_τ₃_f (i : ι) :
++    (cyclesComplexShortComplexMap φ).τ₃.f i = eqToHom (by simp) ≫
++      cokernel.map (K.iCycles i) (L.iCycles i) (cyclesMap φ i) (φ.f i) (by simp) ≫
++        eqToHom (by simp) :=
++  (Category.comp_id _).symm.trans (Category.id_comp _).symm
++
++variable (K) in
++/-- The identity chain map induces the identity morphism of cycle sequences. -/
++@[simp]
++lemma cyclesComplexShortComplexMap_id :
++    cyclesComplexShortComplexMap (𝟙 K) = 𝟙 K.cyclesComplexShortComplex := by
++  ext <;> simp [cyclesComplexShortComplexMap, cyclesComplexShortComplex]
++
++/-- The morphism of cycle sequences induced by a composite of chain maps is the composite of the
++induced morphisms. -/
++@[simp, reassoc]
++lemma cyclesComplexShortComplexMap_comp {M : HomologicalComplex C c} (φ' : L ⟶ M) :
++    cyclesComplexShortComplexMap (φ ≫ φ') =
++      cyclesComplexShortComplexMap φ ≫ cyclesComplexShortComplexMap φ' := by
++  ext i
++  · exact cyclesMap_comp φ φ' i
++  · rfl
++  · exact coequalizer.hom_ext (by simp [cyclesComplexShortComplexMap, cyclesComplexShortComplex])
++
++end Map
++
+ /-- For a chain complex indexed by `ℕ`, all of `K₀` consists of cycles, so the third term
+ `K / Z(K)` of the cycle sequence has zero homology in degree zero. -/
+ lemma isZero_homology_cyclesComplexShortComplex_X₃_zero (K : ChainComplex C ℕ) :
+diff --git a/TauCeti/Algebra/Homology/HomologicalComplex/Basic.lean b/TauCeti/Algebra/Homology/HomologicalComplex/Basic.lean
+index 90ce8aa1e9..dc524efdc7 100644
+--- a/TauCeti/Algebra/Homology/HomologicalComplex/Basic.lean
++++ b/TauCeti/Algebra/Homology/HomologicalComplex/Basic.lean
+@@ -254,3 +254,23 @@ lemma cycles₀Iso_inv_naturality (φ : K ⟶ L) :
+   simp
+ 
+ end ChainComplex
++
++namespace HomologicalComplex
++
++section HomologyTransport
++
++variable {C : Type*} [Category* C] [HasZeroMorphisms C] [CategoryWithHomology C]
++  {ι : Type*} {c : ComplexShape ι} {L L' M M' : HomologicalComplex C c}
++
++/-- A morphism transported along equalities of complexes induces the corresponding transport
++of the homology map. -/
++lemma homologyMap_comp_eqToHom (ψ : L ⟶ L') (hM : M = L) (hM' : M' = L')
++    (τ : M ⟶ M') (hτ : τ = eqToHom hM ≫ ψ ≫ eqToHom hM'.symm) (q : ι) :
++    homologyMap τ q ≫ eqToHom (congrArg (·.homology q) hM') =
++      eqToHom (congrArg (·.homology q) hM) ≫ homologyMap ψ q := by
++  subst hM hM' hτ
++  simp
++
++end HomologyTransport
++
++end HomologicalComplex
+diff --git a/TauCeti/Algebra/Homology/Monoidal/Homology/Cross.lean b/TauCeti/Algebra/Homology/Monoidal/Homology/Cross.lean
+index eee07c1753..86255aa6e7 100644
+--- a/TauCeti/Algebra/Homology/Monoidal/Homology/Cross.lean
++++ b/TauCeti/Algebra/Homology/Monoidal/Homology/Cross.lean
+@@ -206,4 +206,23 @@ lemma homologyCross_naturality
+ 
+ end Naturality
+ 
++section HomologyTransport
++
++variable [CategoryWithHomology C] [HasCoproducts C]
++  {K K' L L' M M' : HomologicalComplex C c}
++
++/-- Transport of the homology of a tensor product along equalities in its second factor. -/
++@[reassoc]
++lemma eqToHom_comp_homologyMap_tensorHom (φ : K ⟶ K') (ψ : L ⟶ L')
++    (hM : M = L) (hM' : M' = L') (τ : M ⟶ M')
++    (hτ : τ = eqToHom hM ≫ ψ ≫ eqToHom hM'.symm) (n : I) :
++    eqToHom (congrArg (fun N ↦ (tensorObj K N).homology n) hM.symm) ≫
++        homologyMap (tensorHom φ τ) n =
++      homologyMap (tensorHom φ ψ) n ≫
++        eqToHom (congrArg (fun N ↦ (tensorObj K' N).homology n) hM'.symm) := by
++  subst hM hM' hτ
++  simp
++
++end HomologyTransport
++
+ end HomologicalComplex
+diff --git a/TauCeti/Algebra/Homology/Monoidal/Homology/Kunneth/Sequence.lean b/TauCeti/Algebra/Homology/Monoidal/Homology/Kunneth/Sequence.lean
+index e155f33e5c..3a7b86823e 100644
+--- a/TauCeti/Algebra/Homology/Monoidal/Homology/Kunneth/Sequence.lean
++++ b/TauCeti/Algebra/Homology/Monoidal/Homology/Kunneth/Sequence.lean
+@@ -5,7 +5,9 @@ Authors: The Tau Ceti contributors
+ -/
+ module
+ 
++public import TauCeti.Algebra.Homology.HomologicalComplex.Basic
+ public import Mathlib.Algebra.Category.ModuleCat.Projective
++public import Mathlib.Algebra.Homology.HomologySequenceLemmas
+ public import TauCeti.Algebra.Homology.Monoidal.Homology.Braiding
+ public import TauCeti.CategoryTheory.Monoidal.Tor
+ 
+@@ -32,7 +34,9 @@ presentation `0 ⟶ H_{q+1}(L / Z(L)) ⟶ H_q(Z(L)) ⟶ H_q(L) ⟶ 0`
+ (`HomologicalComplex.homologyPresentation`).  It is characterized by its composite with the
+ monomorphism `HomologicalComplex.homologyTorToHomologyQuotient` into `Hₘ₊₁(K ⊗ (L / Z(L)))`
+ (`HomologicalComplex.homologyToTor_comp_homologyTorToHomologyQuotient` and
+-`HomologicalComplex.homologyToTor_unique`).
++`HomologicalComplex.homologyToTor_unique`).  It is natural in both complexes
++(`HomologicalComplex.homologyToTor_naturality`), as is the Künneth map, so the Künneth sequence is
++natural in `K` and `L`.
+ 
+ If the cycles of `K` split off its terms as well, for instance when `K` is also a complex of
+ projective modules over a principal ideal domain, the Künneth map is a split monomorphism and the
+@@ -51,6 +55,8 @@ built from chosen splittings of the cycles and need not be natural in `K` and `L
+ * `HomologicalComplex.homologyKunnethShortComplex`: the Künneth short complex.
+ * `HomologicalComplex.mono_homologyKunneth`: the Künneth map is a monomorphism in every degree.
+ * `HomologicalComplex.homologyKunnethShortComplex_shortExact`: **the Künneth short exact sequence**.
++* `HomologicalComplex.homologyTorToHomologyQuotient_naturality` and
++  `HomologicalComplex.homologyToTor_naturality`: naturality in both complexes.
+ * `HomologicalComplex.homologyKunnethShortComplexSplitting`: its splitting when the cycles of `K`
+   split off as well.
+ 
+@@ -513,6 +519,175 @@ lemma homologyKunneth_comp_homologyToTor (m : ℕ) :
+   rw [← cancel_mono (torToTensor K L m), Category.assoc, homologyToTor_comp_torToTensor,
+     homologyKunneth_comp_toTensorQuotient, zero_comp]
+ 
++section Naturality
++
++/-
++The map `HomologicalComplex.homologyToTor` is characterized by its composite with the
++monomorphism `HomologicalComplex.homologyTorToHomologyQuotient`, so its naturality reduces to that
++of `homologyTorToHomologyQuotient`.  A chain map `ψ : L ⟶ L'` induces a morphism of cycle
++sequences (`HomologicalComplex.cyclesComplexShortComplexMap`), hence a morphism of the projective
++presentations `HomologicalComplex.homologyPresentation`, and the identification of `Tor₁` with a
++kernel is natural in such morphisms and in the first variable
++(`CategoryTheory.ShortComplex.ShortExact.Tor_obj_map_comp_torOneIsoKernel_hom` and
++`CategoryTheory.ShortComplex.ShortExact.Tor_map_app_comp_torOneIsoKernel_hom`).
++-/
++
++variable {K L} {K' L' : ChainComplex (ModuleCat.{u} R) ℕ}
++  [∀ q, Projective (cokernel (L'.iCycles q))] [∀ q, Projective (L'.cycles q)]
++  (φ : K ⟶ K') (ψ : L ⟶ L')
++
++omit [∀ q, Projective (cokernel (L.iCycles q))] [∀ q, Projective (L.cycles q)]
++  [∀ q, Projective (cokernel (L'.iCycles q))] [∀ q, Projective (L'.cycles q)] in
++/-- The morphism of presentations `homologyPresentation L q ⟶ homologyPresentation L' q` induced
++by `ψ`. -/
++@[simps]
++private def homologyPresentationMap (q : ℕ) :
++    L.homologyPresentation q ⟶ L'.homologyPresentation q where
++  τ₁ := homologyMap (cyclesComplexShortComplexMap ψ).τ₃ (q + 1)
++  τ₂ := homologyMap (cyclesComplexShortComplexMap ψ).τ₁ q
++  τ₃ := homologyMap ψ q
++  comm₁₂ := (HomologySequence.δ_naturality (cyclesComplexShortComplexMap ψ)
++    L.cyclesComplexShortComplex_shortExact L'.cyclesComplexShortComplex_shortExact (q + 1) q
++    (by simp)).symm
++  comm₂₃ := by
++    dsimp
++    rw [← homologyMap_comp_assoc, (cyclesComplexShortComplexMap ψ).comm₁₂, homologyMap_comp_assoc,
++      homologyMap_comp_eqToHom ψ L.cyclesComplexShortComplex_X₂ L'.cyclesComplexShortComplex_X₂ _
++        (cyclesComplexShortComplexMap_τ₂ ψ), Category.assoc]
++
++/-- The inclusion `torι` is natural. -/
++private lemma torι_naturality (x : ℕ × ℕ) :
++    ((Tor (ModuleCat.{u} R) 1).map (homologyMap φ x.1)).app (L.homology x.2) ≫
++        ((Tor (ModuleCat.{u} R) 1).obj (K'.homology x.1)).map (homologyMap ψ x.2) ≫
++          torι K' L' x =
++      torι K L x ≫
++        (homologyMap φ x.1 ⊗ₘ homologyMap (cyclesComplexShortComplexMap ψ).τ₃ (x.2 + 1)) := by
++  have h := (L'.homologyPresentation_shortExact x.2).Tor_obj_map_comp_torOneIsoKernel_hom
++    (hS := L.homologyPresentation_shortExact x.2) (K'.homology x.1) (homologyPresentationMap ψ x.2)
++  rw [← homologyPresentationMap_τ₃ ψ x.2]
++  simp only [torι, Category.assoc]
++  rw [reassoc_of% h]
++  refine ((L.homologyPresentation_shortExact x.2).Tor_map_app_comp_torOneIsoKernel_hom_assoc
++    (homologyMap φ x.1) _).trans ?_
++  simp [tensorHom_def]
++
++/-- On the summand `Tor₁(Hₚ(K), H_q(L))`, `torToTensor` is the inclusion `torι`. -/
++@[reassoc]
++private lemma ι_torToTensor (p q m : ℕ) (h : p + q = m) :
++    GradedObject.ιMapBifunctorMapObj (Tor (ModuleCat.{u} R) 1) (fun x ↦ x.1 + x.2)
++        (fun p ↦ K.homology p) (fun q ↦ L.homology q) p q m h ≫ torToTensor K L m =
++      torι K L (p, q) ≫ GradedObject.Monoidal.ιTensorObj (fun p ↦ K.homology p)
++        (fun q ↦ L.cyclesComplexShortComplex.X₃.homology (q + 1)) p q m h := by
++  -- `erw`: the components of `mapMap` are morphisms of the graded category, whose hom types are
++  -- those of `ModuleCat R` only up to unfolding
++  erw [GradedObject.ι_mapMap]
++  rfl
++
++/-- The inclusion `torToTensor` is natural. -/
++@[reassoc]
++private lemma torToTensor_naturality (m : ℕ) :
++    GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{u} R) 1) (fun x ↦ x.1 + x.2)
++        (fun p ↦ homologyMap φ p) (fun q ↦ homologyMap ψ q) m ≫ torToTensor K' L' m =
++      torToTensor K L m ≫ GradedObject.Monoidal.tensorHom (fun p ↦ homologyMap φ p)
++        (fun q ↦ homologyMap (cyclesComplexShortComplexMap ψ).τ₃ (q + 1)) m := by
++  refine GradedObject.mapBifunctorMapObj_ext _ _ fun p q h ↦ ?_
++  rw [GradedObject.ι_mapBifunctorMapMap_assoc, ι_torToTensor, ι_torToTensor_assoc,
++    GradedObject.Monoidal.ι_tensorHom, reassoc_of% torι_naturality φ ψ (p, q)]
++
++omit [∀ q, Projective (L.cycles q)] [∀ q, Projective (L'.cycles q)] in
++/-- The identification `quotientIso` is natural. -/
++@[reassoc]
++private lemma quotientIso_hom_naturality (n : ℕ) :
++    (quotientIso K L n).hom ≫ GradedObject.Monoidal.tensorHom (fun p ↦ homologyMap φ p)
++        (fun q ↦ homologyMap (cyclesComplexShortComplexMap ψ).τ₃ (q + 1)) n =
++      homologyMap (tensorHom φ (cyclesComplexShortComplexMap ψ).τ₃) (n + 1) ≫
++        (quotientIso K' L' n).hom := by
++  rw [← cancel_epi (homologyKunneth K L.cyclesComplexShortComplex.X₃ (n + 1)),
++    ← homologyKunneth_naturality_assoc]
++  simp only [quotientIso, Iso.trans_hom, Iso.symm_hom, asIso_inv, asIso_hom, Category.assoc,
++    IsIso.hom_inv_id_assoc]
++  refine GradedObject.Monoidal.tensorObj_ext _ _ fun p q h ↦ ?_
++  match q, h with
++  | 0, _ =>
++    -- the summand `Hₚ(K) ⊗ H₀(L / Z(L))` vanishes
++    exact ((tensorLeft (K.homology p)).map_isZero
++      L.isZero_homology_cyclesComplexShortComplex_X₃_zero).eq_of_src _ _
++  | q + 1, h =>
++    simp only [GradedObject.Monoidal.ι_tensorObjSuccIso_inv_assoc,
++      GradedObject.Monoidal.ι_tensorHom_assoc, GradedObject.Monoidal.ι_tensorHom]
++    simp [homologySign, -tensorHom_id]
++
++/-- **Naturality of the inclusion characterizing `HomologicalComplex.homologyToTor`**: for chain
++maps `φ : K ⟶ K'` and `ψ : L ⟶ L'`, the inclusion
++`⨁ Tor₁(Hₚ(K), H_q(L)) ⟶ Hₘ₊₁(K ⊗ (L / Z(L)))` commutes with the maps induced by `φ` and `ψ`. -/
++@[reassoc]
++lemma homologyTorToHomologyQuotient_naturality (m : ℕ) :
++    GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{u} R) 1) (fun x ↦ x.1 + x.2)
++        (fun p ↦ homologyMap φ p) (fun q ↦ homologyMap ψ q) m ≫
++      homologyTorToHomologyQuotient K' L' m =
++    homologyTorToHomologyQuotient K L m ≫
++      homologyMap (tensorHom φ (cyclesComplexShortComplexMap ψ).τ₃) (m + 1) := by
++  rw [homologyTorToHomologyQuotient, homologyTorToHomologyQuotient, torToTensor_naturality_assoc,
++    Category.assoc]
++  congr 1
++  rw [Iso.eq_inv_comp, quotientIso_hom_naturality_assoc, Iso.hom_inv_id, Category.comp_id]
++
++omit [∀ q, Projective (cokernel (L.iCycles q))] [∀ q, Projective (L.cycles q)]
++  [∀ q, Projective (cokernel (L'.iCycles q))] [∀ q, Projective (L'.cycles q)] in
++/-- Tensoring the projections `L ⟶ L / Z(L)` and `L' ⟶ L' / Z(L')` with `K` and `K'` commutes with
++the maps induced by `φ` and `ψ`. -/
++@[reassoc]
++private lemma tensorHom_id_g_comp_tensorHom :
++    tensorHom (𝟙 K) L.cyclesComplexShortComplex.g ≫
++        tensorHom φ (cyclesComplexShortComplexMap ψ).τ₃ =
++      tensorHom φ (cyclesComplexShortComplexMap ψ).τ₂ ≫
++        tensorHom (𝟙 K') L'.cyclesComplexShortComplex.g := by
++  rw [← mapBifunctorMap_comp, ← mapBifunctorMap_comp, Category.id_comp, Category.comp_id,
++    (cyclesComplexShortComplexMap ψ).comm₂₃]
++
++/-- **Naturality of the Künneth short exact sequence**: the map
++`HomologicalComplex.homologyToTor` to `⨁_{p + q = m} Tor₁(Hₚ(K), H_q(L))` is natural in both
++complexes.  Together with the naturality of the Künneth map
++(`HomologicalComplex.homologyKunneth_naturality`), this makes the Künneth short exact sequence
++natural in `K` and `L`. -/
++@[reassoc]
++theorem homologyToTor_naturality (m : ℕ) :
++    homologyMap (tensorHom φ ψ) (m + 1) ≫ homologyToTor K' L' m =
++      homologyToTor K L m ≫ GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{u} R) 1)
++        (fun x ↦ x.1 + x.2) (fun p ↦ homologyMap φ p) (fun q ↦ homologyMap ψ q) m := by
++  apply (cancel_mono (homologyTorToHomologyQuotient K' L' m)).1
++  calc
++    (homologyMap (tensorHom φ ψ) (m + 1) ≫ homologyToTor K' L' m) ≫
++        homologyTorToHomologyQuotient K' L' m =
++      homologyMap (tensorHom φ ψ) (m + 1) ≫
++        eqToHom (congrArg (fun N ↦ (tensorObj K' N).homology (m + 1))
++          L'.cyclesComplexShortComplex_X₂.symm) ≫
++        homologyMap (tensorLeftShortComplex K' L'.cyclesComplexShortComplex).g (m + 1) := by
++          rw [Category.assoc, homologyToTor_comp_homologyTorToHomologyQuotient]
++    _ = eqToHom (congrArg (fun N ↦ (tensorObj K N).homology (m + 1))
++          L.cyclesComplexShortComplex_X₂.symm) ≫
++        homologyMap (tensorHom φ (cyclesComplexShortComplexMap ψ).τ₂) (m + 1) ≫
++        homologyMap (tensorLeftShortComplex K' L'.cyclesComplexShortComplex).g (m + 1) := by
++          simpa only [Category.assoc] using
++            (eqToHom_comp_homologyMap_tensorHom_assoc φ ψ L.cyclesComplexShortComplex_X₂
++              L'.cyclesComplexShortComplex_X₂ _ (cyclesComplexShortComplexMap_τ₂ ψ) (m + 1)
++              (homologyMap (tensorLeftShortComplex K' L'.cyclesComplexShortComplex).g
++                (m + 1))).symm
++    _ = eqToHom (congrArg (fun N ↦ (tensorObj K N).homology (m + 1))
++          L.cyclesComplexShortComplex_X₂.symm) ≫
++        homologyMap (tensorLeftShortComplex K L.cyclesComplexShortComplex).g (m + 1) ≫
++        homologyMap (tensorHom φ (cyclesComplexShortComplexMap ψ).τ₃) (m + 1) := by
++          congr 1
++          rw [← homologyMap_comp, ← tensorHom_id_g_comp_tensorHom, homologyMap_comp]
++    _ = (homologyToTor K L m ≫
++        GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{u} R) 1)
++          (fun x ↦ x.1 + x.2) (fun p ↦ homologyMap φ p) (fun q ↦ homologyMap ψ q) m) ≫
++        homologyTorToHomologyQuotient K' L' m := by
++          simp only [Category.assoc, homologyTorToHomologyQuotient_naturality,
++            homologyToTor_comp_homologyTorToHomologyQuotient_assoc]
++
++end Naturality
++
+ /-- In the long exact homology sequence of `K ⊗ Z(L) ⟶ K ⊗ L ⟶ K ⊗ (L / Z(L))`, the piece
+ `Hₘ₊₁(K ⊗ L) ⟶ Hₘ₊₁(K ⊗ (L / Z(L))) ⟶ Hₘ(K ⊗ Z(L))`, read through the Künneth isomorphisms. -/
+ private lemma toTensorQuotient_exact (m : ℕ) :
+diff --git a/TauCeti/AlgebraicTopology/Singular/Kunneth/Sequence.lean b/TauCeti/AlgebraicTopology/Singular/Kunneth/Sequence.lean
+index 3e2ef178c1..c148de0d7c 100644
+--- a/TauCeti/AlgebraicTopology/Singular/Kunneth/Sequence.lean
++++ b/TauCeti/AlgebraicTopology/Singular/Kunneth/Sequence.lean
+@@ -40,19 +40,25 @@ classical sequence
+ 
+ (`TopCat.singularHomologyKunnethUnitShortComplex_shortExact`).
+ 
++The map `TopCat.singularHomologyToTor` is natural in both spaces and in both coefficient modules
++(`TopCat.singularHomologyToTor_naturality` and
++`TopCat.singularHomologyToTor_coefficient_naturality`), as is the Künneth map, so the Künneth
++sequence is natural.
++
+ If the cycles of `C(X; M)` split off its terms as well, for instance for projective `M` and `N`
+ over a principal ideal domain, the Künneth map is a split monomorphism
+ (`TopCat.isSplitMono_singularHomologyKunneth`) and the sequence splits
+ (`TopCat.singularHomologyKunnethSplitting`, and `TopCat.singularHomologyKunnethUnitSplitting` for
+ coefficients in a principal ideal domain).  The splitting is built from chosen splittings of the
+ cycles of the singular chain complexes and need not be natural in `X` and `Y`; that no natural
+-splitting exists is not proved here.  Nor is the naturality of `TopCat.singularHomologyToTor` in
+-`X` and `Y`.
++splitting exists is not proved here.
+ 
+ ## Main definitions and results
+ 
+ * `TopCat.singularHomologyToTor`: the map
+   `Hₘ₊₁(X × Y; M ⊗ N) ⟶ ⨁_{p + q = m} Tor₁(Hₚ(X; M), H_q(Y; N))`.
++* `TopCat.singularHomologyToTor_naturality` and
++  `TopCat.singularHomologyToTor_coefficient_naturality`: its naturality.
+ * `TopCat.singularHomologyKunnethShortComplex` and
+   `TopCat.singularHomologyKunnethShortComplex_shortExact`: **the Künneth short exact sequence**.
+ * `TopCat.mono_singularHomologyKunneth`: the Künneth map is a monomorphism in every degree.
+@@ -114,6 +120,73 @@ lemma singularHomologyKunneth_comp_singularHomologyToTor (m : ℕ) :
+   (singularHomologyKunneth_comp_homologyMap_alexanderWhitney_assoc X Y M N (m + 1) _).trans
+     (homologyKunneth_comp_homologyToTor _ _ m)
+ 
++variable {X Y M N} in
++/-- The square of `TopCat.singularHomologyToTor` for chain maps `α`, `β` and `γ` of singular chain
++complexes which commute with the Alexander–Whitney maps on homology: it is that square followed by
++the naturality of `HomologicalComplex.homologyToTor`. -/
++private lemma homologyMap_comp_singularHomologyToTor {X' Y' : TopCat.{w}} {M' N' : ModuleCat.{w} k}
++    [∀ q, Projective (cokernel (((toSSet.obj Y').chainComplex N').iCycles q))]
++    [∀ q, Projective (((toSSet.obj Y').chainComplex N').cycles q)]
++    (α : (toSSet.obj X).chainComplex M ⟶ (toSSet.obj X').chainComplex M')
++    (β : (toSSet.obj Y).chainComplex N ⟶ (toSSet.obj Y').chainComplex N')
++    (γ : (toSSet.obj (X ⊗ Y)).chainComplex (M ⊗ N) ⟶
++      (toSSet.obj (X' ⊗ Y')).chainComplex (M' ⊗ N')) (m : ℕ)
++    (h : homologyMap γ (m + 1) ≫ homologyMap (alexanderWhitney X' Y' M' N') (m + 1) =
++      homologyMap (alexanderWhitney X Y M N) (m + 1) ≫ homologyMap (α ⊗ₘ β) (m + 1)) :
++    homologyMap γ (m + 1) ≫ singularHomologyToTor X' Y' M' N' m =
++      singularHomologyToTor X Y M N m ≫
++        GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{w} k) 1) (fun x ↦ x.1 + x.2)
++          (fun p ↦ homologyMap α p) (fun q ↦ homologyMap β q) m := by
++  rw [singularHomologyToTor_def, singularHomologyToTor_def]
++  -- The homology objects of `singularHomologyFunctor` and those of `homologyToTor` agree only up to
++  -- defeq of instances, so `rw` cannot reassociate the goal and the composites are matched by hand.
++  exact (Category.assoc _ _ _).symm.trans (((h =≫ _).trans (Category.assoc _ _ _)).trans
++    ((homologyMap (alexanderWhitney X Y M N) (m + 1) ≫= homologyToTor_naturality α β m).trans
++      (Category.assoc _ _ _).symm))
++
++variable {X Y} in
++/-- **Naturality of the Künneth short exact sequence** in both spaces: the map
++`TopCat.singularHomologyToTor` to `⨁_{p + q = m} Tor₁(Hₚ(X; M), H_q(Y; N))` commutes with the maps
++induced by continuous maps `f : X ⟶ X'` and `g : Y ⟶ Y'`.  Together with the naturality of the
++Künneth map (`TopCat.singularHomologyKunneth_naturality`), this makes the Künneth short exact
++sequence natural in `X` and `Y`. -/
++@[reassoc]
++theorem singularHomologyToTor_naturality {X' Y' : TopCat.{w}} (f : X ⟶ X') (g : Y ⟶ Y')
++    [∀ q, Projective (cokernel (((toSSet.obj Y').chainComplex N).iCycles q))]
++    [∀ q, Projective (((toSSet.obj Y').chainComplex N).cycles q)] (m : ℕ) :
++    ((singularHomologyFunctor _ (m + 1)).obj (M ⊗ N)).map (f ⊗ₘ g) ≫
++        singularHomologyToTor X' Y' M N m =
++      singularHomologyToTor X Y M N m ≫
++        GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{w} k) 1) (fun x ↦ x.1 + x.2)
++          (fun p ↦ ((singularHomologyFunctor _ p).obj M).map f)
++          (fun q ↦ ((singularHomologyFunctor _ q).obj N).map g) m :=
++  -- `Hₙ(f)` is by definition the homology of the induced chain map, so the statement is the
++  -- naturality of the Alexander–Whitney map followed by that of the algebraic map.
++  homologyMap_comp_singularHomologyToTor (SSet.chainComplexMap (toSSet.map f) M)
++    (SSet.chainComplexMap (toSSet.map g) N) (SSet.chainComplexMap (toSSet.map (f ⊗ₘ g)) (M ⊗ N)) m
++    (by rw [← homologyMap_comp, ← homologyMap_comp, alexanderWhitney_naturality])
++
++variable {M N} in
++/-- **Naturality of the Künneth short exact sequence** in both coefficient modules: the map
++`TopCat.singularHomologyToTor` commutes with the maps induced by module maps `φ : M ⟶ M'` and
++`ψ : N ⟶ N'`. -/
++@[reassoc]
++theorem singularHomologyToTor_coefficient_naturality {M' N' : ModuleCat.{w} k} (φ : M ⟶ M')
++    (ψ : N ⟶ N') [∀ q, Projective (cokernel (((toSSet.obj Y).chainComplex N').iCycles q))]
++    [∀ q, Projective (((toSSet.obj Y).chainComplex N').cycles q)] (m : ℕ) :
++    ((singularHomologyFunctor _ (m + 1)).map (φ ⊗ₘ ψ)).app (X ⊗ Y) ≫
++        singularHomologyToTor X Y M' N' m =
++      singularHomologyToTor X Y M N m ≫
++        GradedObject.mapBifunctorMapMap (Tor (ModuleCat.{w} k) 1) (fun x ↦ x.1 + x.2)
++          (fun p ↦ ((singularHomologyFunctor _ p).map φ).app X)
++          (fun q ↦ ((singularHomologyFunctor _ q).map ψ).app Y) m :=
++  -- `Hₙ(-; φ)` is by definition the homology of the induced chain map, so the statement is the
++  -- naturality of the Alexander–Whitney map followed by that of the algebraic map.
++  homologyMap_comp_singularHomologyToTor (((SSet.chainComplexFunctor _).map φ).app (toSSet.obj X))
++    (((SSet.chainComplexFunctor _).map ψ).app (toSSet.obj Y))
++    (((SSet.chainComplexFunctor _).map (φ ⊗ₘ ψ)).app (toSSet.obj (X ⊗ Y))) m
++    (by rw [← homologyMap_comp, ← homologyMap_comp, alexanderWhitney_coefficient_naturality])
++
+ /-- The Künneth short complex
+ `⨁_{p + q = m + 1} Hₚ(X; M) ⊗ H_q(Y; N) ⟶ Hₘ₊₁(X × Y; M ⊗ N)`
+ `  ⟶ ⨁_{p + q = m} Tor₁(Hₚ(X; M), H_q(Y; N))`

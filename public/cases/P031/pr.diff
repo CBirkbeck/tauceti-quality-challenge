@@ -1,0 +1,363 @@
+feat: add grid differential support bounds (#487)
+
+* feat: add grid differential support bounds
+
+Add quantitative cardinality bounds for column-swap neighbours and the fully blocked grid differential support, including the small grid zero cases.\n\nCo-Authored-By: Codex <noreply@github.com>
+
+* fix: tighten grid differential support bounds
+
+Move generic column-swap cardinality API next to the grid-state definition, use unordered column pairs for the public bound, and add the chain-level pointwise vanishing and low-rank differential zero forms requested by review.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: remove vacuous grid one differential lemmas
+
+Record that grid diagrams of size one are uninhabited and keep the differential vanishing API to the genuine size-zero case.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: use Sym2 for column swap bound
+
+Use Mathlib's Sym2 off-diagonal cardinality API for the column-swap neighbor bound, and keep proof-only imports private. Correct the support cardinality module docs accordingly.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* fix: generalize small grid differential vanishing
+
+Add n ≤ 1 versions of the generator-support, generator-zero, and chain-level fully blocked differential vanishing lemmas. Keep the existing size-zero simp lemmas as derived special cases so the approved API remains intact.\n\nCo-Authored-By: Codex <noreply@github.com>
+
+* fix: import Nat choose dependency
+
+Add the direct Mathlib import for Nat.choose_eq_zero_of_lt used by the grid differential support cardinality bounds.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* feat: strengthen column swap neighbor cardinality
+
+Add an exact cardinality theorem for column-swap neighbors and derive the existing upper bound from it. The proof identifies the neighbor set with the non-diagonal unordered column pairs and proves the induced swap map injective there.\n\nCo-Authored-By: Codex <noreply@github.com>
+
+* chore: import finsupp support directly
+
+Import the Mathlib module defining Finsupp support lemmas directly, and mark the column-swap neighbor cardinality theorem as a simp normal form for downstream automation.\n\nCo-Authored-By: Codex <noreply@github.com>
+
+* fix: import Finsupp support sum directly
+
+Add the Mathlib module that defines Finsupp.support_sum to the differential support cardinality file, matching the direct-dependency placement requirement.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+* refactor: factor column-swap cardinality proof
+
+Extract the Sym2 equality and off-diagonal injectivity arguments used by the column-swap neighbor cardinality theorem into named private lemmas. This leaves the public cardinality theorem as the image-cardinality calculation requested by review.
+
+Co-Authored-By: Codex <noreply@github.com>
+
+---------
+
+Co-authored-by: Codex <noreply@github.com>
+
+diff --git a/TauCeti/KnotTheory/Grid/Diagram.lean b/TauCeti/KnotTheory/Grid/Diagram.lean
+index 3a06d74872..42bdea6794 100644
+--- a/TauCeti/KnotTheory/Grid/Diagram.lean
++++ b/TauCeti/KnotTheory/Grid/Diagram.lean
+@@ -6,11 +6,14 @@ module
+ 
+ public import Mathlib.Data.Fin.Basic
+ public import Mathlib.Data.Finset.Card
++public import Mathlib.Data.Finset.Prod
+ public import Mathlib.Data.Fintype.Basic
+ public import Mathlib.Data.Fintype.Card
+ public import Mathlib.Data.Fintype.Perm
+ public import Mathlib.Data.Fintype.Prod
++public import Mathlib.Data.Nat.Choose.Basic
+ public import Mathlib.GroupTheory.Perm.Basic
++import Mathlib.Data.Sym.Card
+ 
+ /-!
+ # Grid diagrams and grid states
+@@ -327,6 +330,119 @@ theorem mem_columnSwapNeighbors {x y : GridState n} :
+   · rintro ⟨c, d, hcd, rfl⟩
+     exact ⟨c, d, hcd, rfl⟩
+ 
++/-- The finite set of column-swap neighbours is the image of the off-diagonal of the
++column set: an ordered pair of distinct columns gives the state obtained by swapping
++those columns. -/
++theorem columnSwapNeighbors_eq_offDiag_image (x : GridState n) :
++    x.columnSwapNeighbors =
++      (Finset.univ : Finset (Fin n)).offDiag.image fun p => x.swapColumns p.1 p.2 := by
++  ext y
++  simp [columnSwapNeighbors, Finset.mem_offDiag]
++
++/-- If two nontrivial column swaps of the same grid state agree, then they swap the same
++unordered pair of columns. -/
++private theorem sym2_mk_eq_of_swapColumns_eq {x : GridState n} {a b c d : Fin n} (hab : a ≠ b)
++    (hcd : c ≠ d) (h : x.swapColumns a b = x.swapColumns c d) : s(a, b) = s(c, d) := by
++  have hswap : Equiv.swap a b = Equiv.swap c d := by
++    ext k
++    apply congrArg Fin.val
++    exact x.toPerm.injective
++      (by simpa [swapColumns_apply] using congrArg (fun y : GridState n => y k) h)
++  have ha : a = c ∨ a = d := by
++    by_contra hnot
++    rw [not_or] at hnot
++    have hval := congrArg (fun e : Equiv.Perm (Fin n) => e a) hswap
++    rw [Equiv.swap_apply_left, Equiv.swap_apply_of_ne_of_ne hnot.1 hnot.2] at hval
++    exact hab hval.symm
++  rcases ha with rfl | rfl
++  · have hbd : b = d := by
++      simpa using congrArg (fun e : Equiv.Perm (Fin n) => e a) hswap
++    rw [hbd]
++  · have hbc : b = c := by
++      simpa using congrArg (fun e : Equiv.Perm (Fin n) => e a) hswap
++    rw [hbc, Sym2.eq_swap]
++
++/-- The map from unordered off-diagonal column pairs to the state obtained by swapping those
++columns is injective on the off-diagonal image. -/
++private theorem injOn_sym2_lift_swapColumns_offDiag (x : GridState n) :
++    Set.InjOn
++      (Sym2.lift
++        ⟨fun a b => x.swapColumns a b, fun a b => by
++          ext c
++          simp [swapColumns, Equiv.swap_comm]⟩)
++      ((((Finset.univ : Finset (Fin n)).offDiag.image Sym2.mk.uncurry) :
++        Set (Sym2 (Fin n)))) := by
++  intro z hz w hw hzw
++  obtain ⟨⟨a, b⟩, hab, hgz⟩ := Finset.mem_image.mp hz
++  obtain ⟨⟨c, d⟩, hcd, hgw⟩ := Finset.mem_image.mp hw
++  rw [← hgz, ← hgw] at hzw ⊢
++  exact sym2_mk_eq_of_swapColumns_eq (x := x) (by simpa [Finset.mem_offDiag] using hab)
++    (by simpa [Finset.mem_offDiag] using hcd)
++    (by
++      simpa using hzw)
++
++/-- A grid state has exactly `n.choose 2` column-swap neighbours. -/
++@[simp]
++theorem card_columnSwapNeighbors (x : GridState n) :
++    x.columnSwapNeighbors.card = n.choose 2 := by
++  classical
++  let pairSwap : Sym2 (Fin n) → GridState n :=
++    Sym2.lift
++      ⟨fun a b => x.swapColumns a b, fun a b => by
++        ext c
++        simp [swapColumns, Equiv.swap_comm]⟩
++  have hpairSwap_injOn :
++      Set.InjOn pairSwap
++        (((Finset.univ : Finset (Fin n)).offDiag.image Sym2.mk.uncurry) :
++          Set (Sym2 (Fin n))) := by
++    simpa [pairSwap] using injOn_sym2_lift_swapColumns_offDiag x
++  have himage :
++      x.columnSwapNeighbors =
++        ((Finset.univ : Finset (Fin n)).offDiag.image Sym2.mk.uncurry).image pairSwap := by
++    ext y
++    constructor
++    · intro hy
++      rw [mem_columnSwapNeighbors] at hy
++      obtain ⟨a, b, hab, rfl⟩ := hy
++      exact Finset.mem_image.mpr
++        ⟨s(a, b), Finset.mem_image.mpr ⟨(a, b), by simpa [Finset.mem_offDiag], rfl⟩, rfl⟩
++    · intro hy
++      obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hy
++      obtain ⟨⟨a, b⟩, hab, rfl⟩ := Finset.mem_image.mp hz
++      rw [mem_columnSwapNeighbors]
++      exact ⟨a, b, by simpa [Finset.mem_offDiag] using hab, rfl⟩
++  calc
++    x.columnSwapNeighbors.card =
++        (((Finset.univ : Finset (Fin n)).offDiag.image Sym2.mk.uncurry).image pairSwap).card :=
++      congrArg Finset.card himage
++    _ = ((Finset.univ : Finset (Fin n)).offDiag.image Sym2.mk.uncurry).card :=
++      Finset.card_image_of_injOn hpairSwap_injOn
++    _ = n.choose 2 := by rw [Sym2.card_image_offDiag, Finset.card_univ, Fintype.card_fin]
++
++/-- A grid state has at most `n.choose 2` column-swap neighbours. -/
++theorem card_columnSwapNeighbors_le (x : GridState n) :
++    x.columnSwapNeighbors.card ≤ n.choose 2 := by
++  rw [x.card_columnSwapNeighbors]
++
++/-- A grid state on a grid of size at most `1` has no column-swap neighbours. -/
++theorem columnSwapNeighbors_eq_empty_of_le_one (x : GridState n) (hn : n ≤ 1) :
++    x.columnSwapNeighbors = ∅ := by
++  have hchoose : n.choose 2 = 0 := Nat.choose_eq_zero_of_lt (Nat.lt_succ_of_le hn)
++  apply Finset.card_eq_zero.mp
++  exact Nat.eq_zero_of_le_zero ((x.card_columnSwapNeighbors_le).trans (by rw [hchoose]))
++
++/-- A grid state on a grid of size `0` has no column-swap neighbours. -/
++@[simp]
++theorem columnSwapNeighbors_eq_empty_of_zero (x : GridState 0) :
++    x.columnSwapNeighbors = ∅ :=
++  x.columnSwapNeighbors_eq_empty_of_le_one (Nat.zero_le 1)
++
++/-- A grid state on a grid of size `1` has no column-swap neighbours. -/
++@[simp]
++theorem columnSwapNeighbors_eq_empty_of_one (x : GridState 1) :
++    x.columnSwapNeighbors = ∅ :=
++  x.columnSwapNeighbors_eq_empty_of_le_one le_rfl
++
+ /-- A grid state is not a column-swap neighbour of itself: swapping two distinct columns moves the
+ occupied row of either column, so the result differs from the original. -/
+ @[simp]
+@@ -568,6 +684,13 @@ structure GridDiagram (n : ℕ) where
+   /-- No square contains both an `O` marking and an `X` marking. -/
+   disjoint : ∀ c : Fin n, O c ≠ X c
+ 
++/-- There is no grid diagram of size `1`: the unique `O` and `X` markings would have to
++occupy the same square. -/
++instance : IsEmpty (GridDiagram 1) where
++  false := by
++    intro G
++    exact G.disjoint 0 (Subsingleton.elim _ _)
++
+ namespace GridDiagram
+ 
+ variable {n : ℕ} (G : GridDiagram n)
+diff --git a/TauCeti/KnotTheory/Grid/DifferentialSupportCardinality.lean b/TauCeti/KnotTheory/Grid/DifferentialSupportCardinality.lean
+new file mode 100644
+index 0000000000..ceac4b8f84
+--- /dev/null
++++ b/TauCeti/KnotTheory/Grid/DifferentialSupportCardinality.lean
+@@ -0,0 +1,146 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++-/
++module
++
++public import TauCeti.KnotTheory.Grid.DifferentialSupport
++import Mathlib.Algebra.BigOperators.Finsupp.Basic
++import Mathlib.Algebra.Order.BigOperators.Group.Finset
++import Mathlib.Data.Finsupp.Basic
++import Mathlib.Data.Finsupp.SMulWithZero
++import Mathlib.Data.Nat.Choose.Basic
++
++/-!
++# Cardinality bounds for the fully blocked grid differential support
++
++The fully blocked grid differential is already known to be supported on the
++column-swap neighbours of a grid state. This file makes that computability statement
++quantitative: those neighbours are the image of Mathlib's off-diagonal finite set of ordered
++distinct column pairs. The two orders of the same column swap give the same target state, so
++Mathlib's `Sym2.card_image_offDiag` turns this into the `n.choose 2` bound for possible targets.
++
++The same estimate extends to arbitrary finitely supported chains by taking the finite
++union of the neighbour sets attached to the input support. These bounds are the
++finite-row bookkeeping needed before the `∂² = 0` rectangle-pairing proof and before
++evaluating the fully blocked complex on small explicit grids.
++
++## Main results
++
++* `TauCeti.GridDiagram.fullyBlockedDifferentialOnGenerator_support_card_le_choose`:
++  the same bound for the support of a differential row.
++* `TauCeti.GridDiagram.fullyBlockedDifferential_support_subset_biUnion` and
++  `TauCeti.GridDiagram.fullyBlockedDifferential_support_card_le`:
++  support and cardinality bounds for the differential of an arbitrary chain.
++
++## References
++
++This supplies a prerequisite for `TauCetiRoadmap/CombinatorialHeegaardFloer/README.md`,
++Lane G.3, "The complexes and `∂² = 0`", and for the roadmap's standing requirement that
++the grid differential compute on explicit small grids. The column-transposition support
++condition follows Ozsváth--Stipsicz--Szabó, *Grid Homology for Knots and Links*, Chapters
++3 and 4.
++-/
++
++public section
++
++namespace TauCeti
++
++namespace GridDiagram
++
++variable {n : ℕ} (G : GridDiagram n)
++
++/-- The support of the fully blocked differential of one generator has at most
++`n.choose 2` states. This is the quantitative form of the column-transposition
++support theorem. -/
++theorem fullyBlockedDifferentialOnGenerator_support_card_le_choose (x : GridState n) :
++    (G.fullyBlockedDifferentialOnGenerator x).support.card ≤ n.choose 2 :=
++  (G.fullyBlockedDifferentialOnGenerator_support_card_le x).trans x.card_columnSwapNeighbors_le
++
++/-- The support of the fully blocked differential of one generator is empty in grid
++size at most `1`. -/
++theorem fullyBlockedDifferentialOnGenerator_support_eq_empty_of_le_one
++    (G : GridDiagram n) (hn : n ≤ 1) (x : GridState n) :
++    (G.fullyBlockedDifferentialOnGenerator x).support = ∅ := by
++  have hchoose : n.choose 2 = 0 := Nat.choose_eq_zero_of_lt (Nat.lt_succ_of_le hn)
++  apply Finset.card_eq_zero.mp
++  exact Nat.eq_zero_of_le_zero
++    ((G.fullyBlockedDifferentialOnGenerator_support_card_le_choose x).trans (by rw [hchoose]))
++
++/-- The support of the fully blocked differential of one generator is empty in grid
++size `0`. -/
++theorem fullyBlockedDifferentialOnGenerator_support_eq_empty_of_zero (G : GridDiagram 0)
++    (x : GridState 0) :
++    (G.fullyBlockedDifferentialOnGenerator x).support = ∅ :=
++  G.fullyBlockedDifferentialOnGenerator_support_eq_empty_of_le_one (Nat.zero_le 1) x
++
++/-- The fully blocked differential of a generator is zero in grid size at most `1`. -/
++theorem fullyBlockedDifferentialOnGenerator_eq_zero_of_le_one
++    (G : GridDiagram n) (hn : n ≤ 1) (x : GridState n) :
++    G.fullyBlockedDifferentialOnGenerator x = 0 :=
++  Finsupp.support_eq_empty.mp
++    (G.fullyBlockedDifferentialOnGenerator_support_eq_empty_of_le_one hn x)
++
++/-- The fully blocked differential of a generator is zero in grid size `0`. -/
++@[simp]
++theorem fullyBlockedDifferentialOnGenerator_eq_zero_of_zero (G : GridDiagram 0)
++    (x : GridState 0) :
++    G.fullyBlockedDifferentialOnGenerator x = 0 :=
++  G.fullyBlockedDifferentialOnGenerator_eq_zero_of_le_one (Nat.zero_le 1) x
++
++/-- The support of the fully blocked differential of a chain is contained in the union
++of the column-swap neighbour sets of the states appearing in the input chain. -/
++theorem fullyBlockedDifferential_support_subset_biUnion (c : GridChain (ZMod 2) n) :
++    (G.fullyBlockedDifferential c).support ⊆
++      c.support.biUnion fun x : GridState n => x.columnSwapNeighbors := by
++  rw [fullyBlockedDifferential_apply]
++  refine Finsupp.support_sum.trans ?_
++  intro y hy
++  rw [Finset.mem_biUnion] at hy ⊢
++  obtain ⟨x, hx, hyx⟩ := hy
++  refine ⟨x, hx, ?_⟩
++  exact G.fullyBlockedDifferentialOnGenerator_support_subset x (Finsupp.support_smul hyx)
++
++/-- A coefficient of the fully blocked differential vanishes if its target is not in the
++union of column-swap neighbours of the input support. -/
++theorem fullyBlockedDifferential_apply_eq_zero_of_notMem_support_biUnion
++    (c : GridChain (ZMod 2) n) {y : GridState n}
++    (h : y ∉ c.support.biUnion fun x : GridState n => x.columnSwapNeighbors) :
++    G.fullyBlockedDifferential c y = 0 :=
++  Finsupp.notMem_support_iff.mp fun hy =>
++    h (G.fullyBlockedDifferential_support_subset_biUnion c hy)
++
++/-- The support of the fully blocked differential of an arbitrary chain has cardinality
++at most the size of the input support times `n.choose 2`. -/
++theorem fullyBlockedDifferential_support_card_le (c : GridChain (ZMod 2) n) :
++    (G.fullyBlockedDifferential c).support.card ≤ c.support.card * n.choose 2 :=
++  (Finset.card_le_card (G.fullyBlockedDifferential_support_subset_biUnion c)).trans
++    (Finset.card_biUnion_le_card_mul c.support (fun x : GridState n => x.columnSwapNeighbors)
++      (n.choose 2) fun x _ => x.card_columnSwapNeighbors_le)
++
++/-- The fully blocked differential is zero on every chain in grid size at most `1`. -/
++theorem fullyBlockedDifferential_eq_zero_of_le_one (G : GridDiagram n) (hn : n ≤ 1) :
++    G.fullyBlockedDifferential = (0 : GridChain (ZMod 2) n →ₗ[ZMod 2] GridChain (ZMod 2) n) := by
++  apply LinearMap.ext
++  intro c
++  apply Finsupp.ext
++  intro y
++  have hsupport : (G.fullyBlockedDifferential c).support = ∅ := by
++    have hchoose : n.choose 2 = 0 := Nat.choose_eq_zero_of_lt (Nat.lt_succ_of_le hn)
++    apply Finset.card_eq_zero.mp
++    exact Nat.eq_zero_of_le_zero
++      ((G.fullyBlockedDifferential_support_card_le c).trans (by rw [hchoose, mul_zero]))
++  have hy_not : y ∉ (G.fullyBlockedDifferential c).support := by
++    rw [hsupport]
++    simp
++  simpa using Finsupp.notMem_support_iff.mp hy_not
++
++/-- The fully blocked differential is zero on every chain in grid size `0`. -/
++@[simp]
++theorem fullyBlockedDifferential_eq_zero_of_zero (G : GridDiagram 0) :
++    G.fullyBlockedDifferential = (0 : GridChain (ZMod 2) 0 →ₗ[ZMod 2] GridChain (ZMod 2) 0) :=
++  G.fullyBlockedDifferential_eq_zero_of_le_one (Nat.zero_le 1)
++
++end GridDiagram
++
++end TauCeti

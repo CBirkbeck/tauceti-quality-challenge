@@ -1,0 +1,341 @@
+feat: the F. and M. Riesz uniqueness theorem for radial limits (#21084)
+
+This PR proves the F. and M. Riesz uniqueness theorem for radial limits of holomorphic functions on a disc. `TauCeti.eqOn_zero_ball_of_tendsto_circleMap_of_frequently_circleAverage_posLog_le` takes a function `f` holomorphic on `ball c R` whose circle averages of `log⁺ ‖f‖` are at most `C` on circles with radii accumulating at `R` from below. This holds for every function of bounded characteristic, so for every bounded one. If the radial limit `lim_{r → R⁻} f (circleMap c r θ)` is `0` for every `θ` in a set `E ⊆ ℝ` with `volume E ≠ 0`, then `f = 0` on the disc. The bounded corollary `TauCeti.eqOn_const_ball_of_tendsto_circleMap` says that a bounded holomorphic function with radial limit `a` on a set of angles of positive measure is the constant `a`. The proof also needs Jensen's inequality from below, which Mathlib states only as an equality: `AnalyticOnNhd.le_circleAverage_log_norm` bounds `circleAverage (log ‖f ·‖) c r` below by `k * log r + log ‖τ‖`, where `k` is the order of `f` at `c` and `τ` its trailing coefficient.
+
+Roadmap target: `ConformalMapping/README.md`, Layers, **L5 — Carathéodory boundary correspondence**, and specifically its separately scoped follow-on target, the general **prime-ends correspondence** ("if pursued it is scoped as its own follow-on target"). Merged #20254 names what remains of that target: "transport along a conformal map that does not extend to the closure (Pommerenke, Theorem 2.15), and the prime-end topology and compactification". This PR supplies a prerequisite for the transport. Here is the dependency edge. Theorem 2.15 pulls null chains of a domain `G` back along a conformal map `f : 𝔻 → G`, so it first needs Pommerenke's Proposition 2.14: if `γ` is a curve in `G` ending at a point `a` of `∂G`, then `f⁻¹ ∘ γ` ends at a single point of the circle. The consuming statement is that proposition. Its proof argues as follows. The cluster set of `f⁻¹ ∘ γ` is a closed arc of the circle. If the arc were nondegenerate, `f⁻¹ ∘ γ` would cross almost every radius ending in it arbitrarily close to the circle. So `f` would have radial limit `a` at almost every angle of the arc, and `eqOn_const_ball_of_tendsto_circleMap` makes `f` constant, which is absurd. After this PR, the transport still needs two inputs and their assembly. The first is the a.e. existence of radial limits of a conformal map with image of finite area, by length–area along radii, as `Conformal/LengthArea.lean` already does along circles. The second is the crossing argument that combines both into Proposition 2.14. Then come the pull-back of null chains (Theorem 2.15) and the compactification.
+
+The critical-path items of `ConformalMapping` are all in open PRs: #19317 (Jordan curve theorem, L5), and #18716 and #19340 (Schwarz–Christoffel with several ends, L6). The open prime-end PRs #20240 (impressions) and #21069 (Pommerenke's separation condition) are topological and do not touch boundary uniqueness. The claimed specification revision #997 is untouched. I found no radial-limit or boundary-uniqueness theorem in Mathlib or in `TauCeti/`.
+
+The proof assumes `f` does not vanish identically. Jensen's formula `MeromorphicOn.circleAverage_log_norm` bounds the averages of `log ‖f‖` from below on circles near the boundary. Since `log⁺ ‖f‖⁻¹ = log⁺ ‖f‖ - log ‖f‖`, the averages of `log⁺ ‖f‖⁻¹` stay bounded along a sequence of radii tending to `R`. Consider the angles with radial limit `0` in one period, located through `isAddFundamentalDomain_Ioc`. Remove the countably many zeros of `f` on those circles, using the existing `TauCeti.finite_setOf_mem_and_eq_zero_of_isCompact`. On what is left, `log⁺ ‖f‖⁻¹ → ∞`, and Fatou's lemma (`lintegral_liminf_le`) contradicts the bound.
+
+Files:
+- `TauCeti/Analysis/Complex/RadialUniqueness.lean` (new): the three public theorems and one private step (the reduction to one period).
+- `TauCeti/Analysis/SpecialFunctions/Integrability/PosLog.lean` (new): for `f` meromorphic on a circle with arbitrary centre, `MeromorphicOn.circleIntegrable_posLog_inv_norm`, `MeromorphicOn.circleAverage_posLog_inv_norm` (the average of `log⁺ ‖f‖⁻¹` is the average of `log⁺ ‖f‖` minus that of `log ‖f‖`; this is the local form of Mathlib's `ValueDistribution.proximity_sub_proximity_inv_eq_circleAverage`, which needs centre `0` and a globally meromorphic `f`), and `MeromorphicOn.lintegral_ofReal_posLog_inv_norm_circleMap` (its lower Lebesgue integral over one period, the form Fatou's lemma takes). I exported these at api-design's request.
+
+No Mathlib infrastructure or external formalization is vendored. The file cites F. and M. Riesz (1916) and Duren, *Theory of Hᵖ Spaces*, Ch. 2. The cooperative claim returned the permitted exit 2.
+
+I read the shared protocol and all ten rubrics: scope, correctness, reuse, attribution, api-design, generality, placement, naming, documentation and proof-quality. Self-review led to these changes:
+- reuse: I replaced a hand-rolled countability argument for zeros on a circle with the existing `TauCeti.finite_setOf_mem_and_eq_zero_of_isCompact`.
+- generality: I restated the Jensen lower bound in Mathlib's `r ≠ 0`, `closedBall c |r|` convention. The main theorem asks for the `log⁺` bound only frequently near `R`, not on every circle.
+- proof-quality: I split the main proof into commented steps and two private lemmas, and removed an unused nonvanishing argument for the trailing coefficient.
+
+Locally, `lake build`, `lake exe axioms` and `lake exe module-system` pass. `scripts/lint-env.sh` needs `uvx`, which is not available in this sandbox, so I ran the environment linters with `#lint in TauCeti.Analysis.Complex.RadialUniqueness` instead. All checks passed.
+
+Roadmap: ConformalMapping
+
+<!--tauceti-target:v1 {"focus":"ConformalMapping","id":"riesz-uniqueness-radial-limits","partial":true}-->
+
+🤖 Prepared with Claude Code
+
+Co-authored-by: David Roe <roed.math@gmail.com>
+
+
+diff --git a/TauCeti/Analysis/Complex/RadialUniqueness.lean b/TauCeti/Analysis/Complex/RadialUniqueness.lean
+new file mode 100644
+index 0000000000..40cbd62038
+--- /dev/null
++++ b/TauCeti/Analysis/Complex/RadialUniqueness.lean
+@@ -0,0 +1,221 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.Analysis.Complex.JensenFormula
++public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
++public import TauCeti.Analysis.Analytic.IsolatedZeros
++public import TauCeti.Analysis.SpecialFunctions.Integrability.PosLog
++
++/-!
++# Radial limits determine a holomorphic function: the F. and M. Riesz uniqueness theorem
++
++A bounded holomorphic function on a disc whose radial limits equal `a` on a set of angles of
++positive measure is the constant `a`. More generally it suffices that the circle averages of
++`log⁺ ‖f‖` stay bounded on circles whose radii accumulate at the radius of the disc, as they do
++for the functions of bounded characteristic (the Nevanlinna class); for a nonzero such function
++the set of angles at which its radial limit is `0` is null. Radial limits are taken along
++`r ↦ circleMap c r θ` as `r` increases to the radius `R`, and the set of angles is an arbitrary
++subset of `ℝ` of positive outer measure.
++
++This is not a consequence of the identity principle: the boundary values say nothing about an
++accumulation point of zeros inside the open disc. In the boundary theory of conformal maps it is
++the uniqueness input showing that the preimage under a conformal map of a curve ending at a
++boundary point ends at a single point of the circle, since otherwise the map would tend to that
++boundary point along almost every radius ending in an arc of the circle.
++
++## Main results
++
++* `AnalyticOnNhd.le_circleAverage_log_norm` — Jensen's inequality from below: the circle average
++  of `log ‖f‖` is at least `k * log r + log ‖τ‖`, where `k` is the order of `f` at the centre and
++  `τ` its trailing coefficient there.
++* `TauCeti.eqOn_zero_ball_of_tendsto_circleMap_of_frequently_circleAverage_posLog_le` — a function
++  whose circle averages of `log⁺ ‖f‖` are bounded on circles with radii accumulating at `R`, and
++  whose radial limit is `0` on a set of angles of positive measure, vanishes on the disc.
++* `TauCeti.eqOn_const_ball_of_tendsto_circleMap` — a bounded holomorphic function with radial limit
++  `a` on a set of angles of positive measure is the constant `a`.
++
++## Implementation notes
++
++Suppose `f` does not vanish identically. Jensen's formula bounds the circle averages of `log ‖f‖`
++from below on circles near the boundary, and `log⁺ ‖f‖⁻¹ = log⁺ ‖f‖ - log ‖f‖`, so the averages of
++`log⁺ ‖f‖⁻¹` stay bounded along a sequence of radii tending to `R`. On the angles with radial limit
++`0`, which up to the countably many zeros of `f` on those circles form a set of positive measure in
++one period, `log⁺ ‖f‖⁻¹` tends to `∞`, and Fatou's lemma makes the averages unbounded.
++
++## References
++
++* F. Riesz and M. Riesz, *Über die Randwerte einer analytischen Funktion*, Quatrième Congrès des
++  Mathématiciens Scandinaves, Stockholm (1916), 27–44.
++* P. L. Duren, *Theory of Hᵖ Spaces*, Chapter 2.
++-/
++
++public section
++
++open Filter Metric MeasureTheory Set Topology
++open Real
++open scoped ENNReal
++
++variable {f : ℂ → ℂ} {c : ℂ} {r R : ℝ}
++
++/-- **Jensen's inequality from below.** If `f` is analytic on the closed disc of radius `|r|`
++about `c`, with `r ≠ 0`, the circle average of `log ‖f‖` is at least `k * log r + log ‖τ‖`, where
++`k` is the order of `f` at `c` and `τ` its trailing coefficient there.
++
++This is Jensen's formula `MeromorphicOn.circleAverage_log_norm` with the contributions of the zeros
++other than `c` dropped, each of which is nonnegative. -/
++theorem AnalyticOnNhd.le_circleAverage_log_norm (hf : AnalyticOnNhd ℂ f (closedBall c |r|))
++    (hr : r ≠ 0) :
++    analyticOrderNatAt f c * Real.log r + Real.log ‖meromorphicTrailingCoeffAt f c‖ ≤
++      circleAverage (fun z ↦ Real.log ‖f z‖) c r := by
++  rw [hf.meromorphicOn.circleAverage_log_norm hr,
++    MeromorphicOn.AnalyticOnNhd.divisor_apply hf (by simp)]
++  have hsum : 0 ≤ ∑ᶠ u, (MeromorphicOn.divisor f (closedBall c |r|) u : ℝ) *
++      Real.log (r * ‖c - u‖⁻¹) := by
++    refine finsum_nonneg fun u ↦ ?_
++    by_cases hu : u ∈ closedBall c |r|
++    · refine mul_nonneg (mod_cast MeromorphicOn.AnalyticOnNhd.divisor_nonneg hf u) ?_
++      rcases eq_or_ne u c with rfl | huc
++      · simp
++      · rw [mem_closedBall, dist_comm, dist_eq_norm] at hu
++        have hpos : 0 < ‖c - u‖ := norm_pos_iff.2 (sub_ne_zero.2 huc.symm)
++        rw [← Real.log_abs]
++        exact Real.log_nonneg (by simpa [← div_eq_mul_inv, abs_div, one_le_div hpos] using hu)
++    · simp [hu]
++  have hord : ((((analyticOrderAt f c).map (Nat.cast : ℕ → ℤ)).untop₀ : ℤ) : ℝ) =
++      analyticOrderNatAt f c := by
++    unfold analyticOrderNatAt
++    induction analyticOrderAt f c using ENat.recTopCoe <;> simp
++  rw [hord]
++  linarith
++
++namespace TauCeti
++
++/-- The angles at which `f` has a given radial limit form a `2π`-periodic set, so if they have
++positive measure then so do those in one period `(0, 2π]`. -/
++private lemma volume_setOf_tendsto_circleMap_inter_Ioc_ne_zero {l : Filter ℝ} {a : ℂ} {E : Set ℝ}
++    (hE : volume E ≠ 0) (hlim : ∀ θ ∈ E, Tendsto (fun r ↦ f (circleMap c r θ)) l (𝓝 a)) :
++    volume ({θ | Tendsto (fun r ↦ f (circleMap c r θ)) l (𝓝 a)} ∩ Ioc 0 (2 * π)) ≠ 0 := by
++  intro h0
++  refine hE (measure_mono_null (t := {θ | Tendsto (fun r ↦ f (circleMap c r θ)) l (𝓝 a)})
++    (fun θ hθ ↦ hlim θ hθ) ?_)
++  refine (isAddFundamentalDomain_Ioc two_pi_pos 0).measure_zero_of_invariant _
++    (fun g ↦ ?_) (by simpa using h0)
++  obtain ⟨g, k, rfl⟩ := g
++  ext θ
++  have hθ : ∀ r, circleMap c r (-(k * (2 * π)) + θ) = circleMap c r θ := fun r ↦ by
++    rw [neg_add_eq_sub, ← zsmul_eq_mul]
++    exact (periodic_circleMap c r).zsmul k |>.sub_eq θ
++  simp [Set.mem_vadd_set_iff_neg_vadd_mem, AddSubgroup.vadd_def, hθ]
++
++/-- **F. and M. Riesz uniqueness theorem.** Let `f` be holomorphic on the disc `ball c R`, with
++circle averages of `log⁺ ‖f‖` at most `C` on circles about `c` whose radii accumulate at `R` from
++below. If the radial limit of `f` is `0` at every angle of a set `E` of positive measure, then `f`
++vanishes on the disc.
++
++The bound holds for every function of bounded characteristic, in particular for every bounded
++function (`TauCeti.eqOn_const_ball_of_tendsto_circleMap`). The radial limit at the angle `θ` is
++taken along `r ↦ circleMap c r θ` as `r` increases to `R`. -/
++theorem eqOn_zero_ball_of_tendsto_circleMap_of_frequently_circleAverage_posLog_le
++    {C : ℝ} {E : Set ℝ} (hf : DifferentiableOn ℂ f (ball c R))
++    (hC : ∃ᶠ r in 𝓝[<] R, circleAverage (fun z ↦ log⁺ ‖f z‖) c r ≤ C)
++    (hE : volume E ≠ 0)
++    (hlim : ∀ θ ∈ E, Tendsto (fun r ↦ f (circleMap c r θ)) (𝓝[<] R) (𝓝 0)) :
++    EqOn f 0 (ball c R) := by
++  by_contra hne
++  obtain ⟨w, hw, hfw⟩ : ∃ w ∈ ball c R, f w ≠ 0 := by
++    simpa [EqOn] using hne
++  have hR : 0 < R := pos_of_mem_ball hw
++  have han : AnalyticOnNhd ℂ f (ball c R) := hf.analyticOnNhd isOpen_ball
++  -- By Jensen's inequality the averages of `log ‖f‖` are at least `L` on circles near the boundary.
++  set L := analyticOrderNatAt f c * Real.log (R / 2) + Real.log ‖meromorphicTrailingCoeffAt f c‖
++  have hlow : ∀ r ∈ Ioo (R / 2) R, L ≤ circleAverage (fun z ↦ Real.log ‖f z‖) c r := by
++    intro r hr
++    have hr0 : 0 < r := by linarith [hr.1]
++    refine le_trans ?_ ((han.mono ?_).le_circleAverage_log_norm hr0.ne')
++    · dsimp only [L]
++      gcongr
++      exact hr.1.le
++    · rw [abs_of_pos hr0]
++      exact closedBall_subset_ball hr.2
++  -- Radii `ρ n` tending to `R` along which the averages of `log⁺ ‖f‖` are bounded by `C`.
++  obtain ⟨ρ, hρlim, hρ⟩ := exists_seq_forall_of_frequently
++    (hC.and_eventually (Ioo_mem_nhdsLT (half_lt_self hR)))
++  have hsphere : ∀ n, sphere c |ρ n| ⊆ ball c R := fun n ↦ by
++    rw [abs_of_pos (by linarith [(hρ n).2.1])]
++    exact sphere_subset_ball (hρ n).2.2
++  -- The angles in one period with radial limit `0`, minus the null set `N` of angles at which `f`
++  -- vanishes on one of the circles, form a set `A` of positive measure.
++  set N := ⋃ n, {θ : ℝ | f (circleMap c (ρ n) θ) = 0}
++  have hN : volume N = 0 := by
++    refine (countable_iUnion fun n ↦ ?_).measure_zero _
++    refine ((finite_setOf_mem_and_eq_zero_of_isCompact han (convex_ball c R).isPreconnected hw
++      hfw (isCompact_sphere c |ρ n|) (hsphere n)).countable.preimage_circleMap c (R := ρ n)
++      (by linarith [(hρ n).2.1])).mono ?_
++    exact fun θ hθ ↦ ⟨circleMap_mem_sphere' c (ρ n) θ, hθ⟩
++  set A := ({θ | Tendsto (fun r ↦ f (circleMap c r θ)) (𝓝[<] R) (𝓝 0)} ∩ Ioc 0 (2 * π)) \ N
++  have hA : volume A ≠ 0 := by
++    rw [measure_sdiff_null hN]
++    exact volume_setOf_tendsto_circleMap_inter_Ioc_ne_zero hE hlim
++  -- On `A` the integrands `G n = log⁺ ‖f‖⁻¹` on the circles of radius `ρ n` tend to `⊤`.
++  set G : ℕ → ℝ → ℝ≥0∞ := fun n θ ↦ ENNReal.ofReal (log⁺ ‖f (circleMap c (ρ n) θ)‖⁻¹)
++  have hGmeas : ∀ n, Measurable (G n) := fun n ↦
++    ENNReal.measurable_ofReal.comp (continuous_posLog.measurable.comp
++      (((han.continuousOn.mono (hsphere n)).comp_continuous (continuous_circleMap c (ρ n))
++        (circleMap_mem_sphere' c (ρ n))).norm.measurable.inv))
++  have hGlim : ∀ θ ∈ A, liminf (fun n ↦ G n θ) atTop = ⊤ := by
++    rintro θ ⟨⟨hθS, -⟩, hθN⟩
++    have h0 : Tendsto (fun n ↦ ‖f (circleMap c (ρ n) θ)‖) atTop (𝓝[>] 0) :=
++      tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
++        (by simpa using (hθS.comp hρlim).norm)
++        (Eventually.of_forall fun n ↦ norm_pos_iff.2 fun h ↦ hθN (mem_iUnion.2 ⟨n, h⟩))
++    exact (ENNReal.tendsto_ofReal_atTop.comp (tendsto_atTop_mono
++      (fun _ ↦ by rw [posLog_apply]; exact le_max_right _ _)
++      (tendsto_log_atTop.comp (tendsto_inv_nhdsGT_zero.comp h0)))).liminf_eq
++  -- Fatou's lemma then makes the integrals of `G n` unbounded, against the bound `2π (C - L)`.
++  have hbound : ∀ n, ∫⁻ θ in A, G n θ ≤ ENNReal.ofReal (2 * π * (C - L)) := fun n ↦
++    (lintegral_mono_set (sdiff_subset.trans inter_subset_right)).trans <| by
++      rw [(han.mono (hsphere n)).meromorphicOn.lintegral_ofReal_posLog_inv_norm_circleMap]
++      refine ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left ?_ two_pi_pos.le)
++      linarith [(hρ n).1, hlow (ρ n) (hρ n).2]
++  have htop : ∫⁻ θ in A, liminf (fun n ↦ G n θ) atTop = ⊤ := by
++    refine lintegral_eq_top_of_measure_eq_top_ne_zero (Measurable.liminf hGmeas).aemeasurable ?_
++    rwa [Measure.restrict_apply (measurableSet_eq_fun (Measurable.liminf hGmeas) measurable_const),
++      inter_eq_right.2 fun θ hθ ↦ hGlim θ hθ]
++  refine ENNReal.ofReal_ne_top (r := 2 * π * (C - L)) (top_le_iff.1 ?_)
++  calc ⊤ = ∫⁻ θ in A, liminf (fun n ↦ G n θ) atTop := htop.symm
++    _ ≤ liminf (fun n ↦ ∫⁻ θ in A, G n θ) atTop := lintegral_liminf_le hGmeas
++    _ ≤ ENNReal.ofReal (2 * π * (C - L)) :=
++      liminf_le_of_frequently_le' (Frequently.of_forall hbound)
++
++/-- **F. and M. Riesz uniqueness theorem, bounded form.** A bounded holomorphic function on the
++disc `ball c R` whose radial limit is `a` at every angle of a set of positive measure is the
++constant `a`. The radial limit at the angle `θ` is taken along `r ↦ circleMap c r θ` as `r`
++increases to `R`. -/
++theorem eqOn_const_ball_of_tendsto_circleMap {a : ℂ} {M : ℝ} {E : Set ℝ}
++    (hf : DifferentiableOn ℂ f (ball c R)) (hM : ∀ z ∈ ball c R, ‖f z‖ ≤ M)
++    (hE : volume E ≠ 0)
++    (hlim : ∀ θ ∈ E, Tendsto (fun r ↦ f (circleMap c r θ)) (𝓝[<] R) (𝓝 a)) :
++    EqOn f (fun _ ↦ a) (ball c R) := by
++  rcases le_or_gt R 0 with hR | hR
++  · simp [ball_eq_empty.2 hR]
++  have hg : DifferentiableOn ℂ (fun z ↦ f z - a) (ball c R) := hf.sub_const a
++  -- On every circle inside the disc, `log⁺ ‖f - a‖` is at most `log⁺ (M + ‖a‖)`.
++  have hC : ∃ᶠ r in 𝓝[<] R, circleAverage (fun z ↦ log⁺ ‖f z - a‖) c r ≤ log⁺ (M + ‖a‖) := by
++    refine Eventually.frequently ?_
++    filter_upwards [Ioo_mem_nhdsLT hR] with r hr
++    have hsphere : sphere c |r| ⊆ ball c R := by
++      rw [abs_of_pos hr.1]
++      exact sphere_subset_ball hr.2
++    refine circleAverage_mono_on_of_le_circle
++      ((hg.analyticOnNhd isOpen_ball).mono hsphere).meromorphicOn.circleIntegrable_posLog_norm
++      fun z hz ↦ posLog_le_posLog (by linarith [norm_nonneg (f z - a)]) ?_
++    exact (norm_sub_le _ _).trans (by linarith [hM z (hsphere hz)])
++  intro z hz
++  exact sub_eq_zero.1 <| eqOn_zero_ball_of_tendsto_circleMap_of_frequently_circleAverage_posLog_le
++    hg hC hE (fun θ hθ ↦ by simpa using (hlim θ hθ).sub_const a) hz
++
++end TauCeti
+diff --git a/TauCeti/Analysis/SpecialFunctions/Integrability/PosLog.lean b/TauCeti/Analysis/SpecialFunctions/Integrability/PosLog.lean
+new file mode 100644
+index 0000000000..04723de20e
+--- /dev/null
++++ b/TauCeti/Analysis/SpecialFunctions/Integrability/PosLog.lean
+@@ -0,0 +1,76 @@
++/-
++Copyright (c) 2026 The Tau Ceti contributors. All rights reserved.
++Released under Apache 2.0 license as described in the file LICENSE.
++Authors: The Tau Ceti contributors
++-/
++module
++
++public import Mathlib.Analysis.SpecialFunctions.Integrability.PosLog
++public import Mathlib.MeasureTheory.Integral.CircleAverage
++
++/-!
++# Circle averages of `log⁺ ‖f‖⁻¹` for meromorphic functions
++
++For `f` meromorphic on a circle, `log⁺ ‖f‖⁻¹ = log⁺ ‖f‖ - log ‖f‖` is circle integrable, and its
++circle average is the difference of the circle averages of `log⁺ ‖f‖` and of `log ‖f‖`. This is the
++identity `ValueDistribution.proximity_sub_proximity_inv_eq_circleAverage` of Nevanlinna theory, for
++a function meromorphic only on the circle and a circle with arbitrary centre. Since the integrand is
++nonnegative, the same identity also computes the lower Lebesgue integral of `log⁺ ‖f‖⁻¹` over one
++period, the form needed to apply Fatou's lemma.
++
++## Main results
++
++* `MeromorphicOn.circleIntegrable_posLog_inv_norm` — `log⁺ ‖f‖⁻¹` is circle integrable.
++* `MeromorphicOn.circleAverage_posLog_inv_norm` — the circle average of `log⁺ ‖f‖⁻¹` is the
++  difference of the circle averages of `log⁺ ‖f‖` and of `log ‖f‖`.
++* `MeromorphicOn.lintegral_ofReal_posLog_inv_norm_circleMap` — the lower Lebesgue integral of
++  `log⁺ ‖f‖⁻¹` over one period of the circle is `2π` times that difference.
++-/
++
++public section
++
++open MeasureTheory Metric Set Real
++
++variable {f : ℂ → ℂ} {c : ℂ} {r : ℝ}
++
++/-- `log⁺ ‖f‖⁻¹ = log⁺ ‖f‖ - log ‖f‖`, as functions. -/
++private lemma posLog_inv_norm_eq_sub (f : ℂ → ℂ) :
++    (fun z ↦ log⁺ ‖f z‖⁻¹) = (fun z ↦ log⁺ ‖f z‖) - fun z ↦ Real.log ‖f z‖ := by
++  funext z
++  simp only [Pi.sub_apply]
++  linarith [posLog_sub_posLog_inv (x := ‖f z‖)]
++
++namespace MeromorphicOn
++
++/-- If `f` is meromorphic on a circle, then `log⁺ ‖f‖⁻¹` is circle integrable there. -/
++theorem circleIntegrable_posLog_inv_norm (hf : MeromorphicOn f (sphere c |r|)) :
++    CircleIntegrable (fun z ↦ log⁺ ‖f z‖⁻¹) c r := by
++  rw [posLog_inv_norm_eq_sub]
++  exact hf.circleIntegrable_posLog_norm.sub hf.circleIntegrable_log_norm
++
++/-- If `f` is meromorphic on a circle, then the circle average of `log⁺ ‖f‖⁻¹` is the difference
++of the circle averages of `log⁺ ‖f‖` and of `log ‖f‖`. -/
++theorem circleAverage_posLog_inv_norm (hf : MeromorphicOn f (sphere c |r|)) :
++    circleAverage (fun z ↦ log⁺ ‖f z‖⁻¹) c r =
++      circleAverage (fun z ↦ log⁺ ‖f z‖) c r - circleAverage (fun z ↦ Real.log ‖f z‖) c r := by
++  rw [posLog_inv_norm_eq_sub,
++    circleAverage_sub hf.circleIntegrable_posLog_norm hf.circleIntegrable_log_norm]
++
++/-- If `f` is meromorphic on a circle, then the lower Lebesgue integral of `log⁺ ‖f‖⁻¹` over one
++period `(0, 2π]` of the circle is `2π` times the difference of the circle averages of `log⁺ ‖f‖`
++and of `log ‖f‖`. -/
++theorem lintegral_ofReal_posLog_inv_norm_circleMap (hf : MeromorphicOn f (sphere c |r|)) :
++    ∫⁻ θ in Ioc 0 (2 * π), ENNReal.ofReal (log⁺ ‖f (circleMap c r θ)‖⁻¹) =
++      ENNReal.ofReal (2 * π * (circleAverage (fun z ↦ log⁺ ‖f z‖) c r -
++        circleAverage (fun z ↦ Real.log ‖f z‖) c r)) := by
++  have hlintegral : ∫⁻ θ in Ioc 0 (2 * π), ENNReal.ofReal (log⁺ ‖f (circleMap c r θ)‖⁻¹) =
++      ENNReal.ofReal (∫ θ in 0..2 * π, log⁺ ‖f (circleMap c r θ)‖⁻¹) := by
++    rw [intervalIntegral.integral_of_le two_pi_pos.le, ofReal_integral_eq_lintegral_ofReal
++      ((intervalIntegrable_iff_integrableOn_Ioc_of_le two_pi_pos.le).1
++        hf.circleIntegrable_posLog_inv_norm)
++      (Filter.Eventually.of_forall fun θ ↦ posLog_nonneg)]
++  rw [hlintegral, ← hf.circleAverage_posLog_inv_norm, circleAverage_def, smul_eq_mul]
++  congr 1
++  field_simp
++
++end MeromorphicOn
